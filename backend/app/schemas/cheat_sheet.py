@@ -1,6 +1,6 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -162,11 +162,27 @@ class SavedSection(BaseModel):
     items: List[SavedItem] = Field(default_factory=list, max_length=500)
 
 
+class SheetLayout(BaseModel):
+    """编辑器排版设置（Phase 7 的格式预设 + 字号），随版本保存。取值由 webapp 定义，后端只做基本校验。"""
+
+    preset_id: str = Field(..., min_length=1, max_length=40)
+    font_size: Union[Literal["auto"], float] = "auto"
+
+    @field_validator("font_size")
+    @classmethod
+    def _font_size_range(cls, v: Union[str, float]) -> Union[str, float]:
+        if v != "auto" and not 4 <= float(v) <= 20:
+            raise ValueError("font_size out of range")
+        return v
+
+
 class CheatSheetSaveRequest(BaseModel):
     """PUT /api/cheat-sheets/{id} 请求体（手动编辑：修改当前版本）"""
 
     title: str = Field("", max_length=200)
     sections: List[SavedSection] = Field(..., max_length=100)
+    # 不传 → 不改动已保存的排版（兼容旧客户端）
+    layout: Optional[SheetLayout] = None
 
 
 class SheetOrigin(str, Enum):
@@ -237,6 +253,7 @@ class CheatSheetRecord(BaseModel):
     origin: str = "generate"
     parent_sheet_id: Optional[str] = None
     generation_params: Optional[Dict[str, Any]] = None
+    layout: Optional[Dict[str, Any]] = None
     created_at: datetime
     updated_at: datetime
 

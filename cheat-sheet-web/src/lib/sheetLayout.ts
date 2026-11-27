@@ -6,7 +6,7 @@
 // 本文件只放纯数据 / 纯函数，不碰 DOM。
 // ─────────────────────────────────────────────────────────────────────────────
 
-import type { PageLimit } from '@/types'
+import type { PageLimit, SheetLayoutRecord } from '@/types'
 
 // ── 格式预设 ───────────────────────────────────────────────────────────────
 
@@ -40,6 +40,24 @@ export const MIN_FONT_PT = 5
 export const FONT_STEP_PT = 0.25
 /** 手动字号下拉的可选值 */
 export const MANUAL_FONT_SIZES = [6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 11, 12]
+
+// ── 排版设置的保存格式（随版本存进 cheat_sheets.layout） ────────────────────
+
+export function toLayoutRecord(presetId: PresetId, fontSize: FontSizeSetting): SheetLayoutRecord {
+  return { preset_id: presetId, font_size: fontSize }
+}
+
+/** 解析已保存的排版；预设已下线 / 字号不在下拉选项里时回退，返回 null 表示沿用当前设置 */
+export function fromLayoutRecord(
+  record: SheetLayoutRecord | null | undefined,
+): { presetId: PresetId; fontSize: FontSizeSetting } | null {
+  if (!record || !(record.preset_id in FORMAT_PRESETS)) return null
+  const fontSize: FontSizeSetting =
+    typeof record.font_size === 'number' && MANUAL_FONT_SIZES.includes(record.font_size)
+      ? record.font_size
+      : 'auto'
+  return { presetId: record.preset_id as PresetId, fontSize }
+}
 
 /** page_limit → 目标物理页数（一张纸正反面算 2 页）；null = 不限制 */
 export const PAGE_LIMIT_PAGES: Record<PageLimit, number | null> = {

@@ -170,7 +170,38 @@ function createCollector(selectors, wrapLabel) {
     return texts.map((t, i) => `=== ${wrapLabel} ${i + 1} ===\n\n${t}`).join('\n\n')
   }
 
-  return { collectOnce, result }
+  return { collectOnce, result, blockCount: () => texts.length }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 抓取质量自检：站点改版时选择器不会报错，只会悄悄抓少（REPO.md §10），
+// 所以用与平台无关的信号判断「可能没抓全」，交给插件提示用户
+// ─────────────────────────────────────────────────────────────────────────────
+
+const MIN_CHARS_PER_SCREEN = 300   // 长对话每屏正文远多于此；明显偏少说明没抓全
+
+function qualityWarnings({ config, strategy, chars, screens }) {
+  const warnings = []
+  const knownPlatform = Boolean(config.hostMatch)
+  if (knownPlatform && strategy !== 'A') {
+    warnings.push(
+      'This site\'s page structure was not recognized (it may have been redesigned), so generic text ' +
+      'extraction was used. The captured content may be incomplete or include page noise.'
+    )
+  }
+  if (screens >= 4 && chars < screens * MIN_CHARS_PER_SCREEN) {
+    warnings.push(
+      `Captured only ${chars.toLocaleString()} characters from a page about ${Math.round(screens)} screens long. ` +
+      'Part of the page may have been missed.'
+    )
+  }
+  return warnings
+}
+
+/** 滚动区域约有几屏高（虚拟列表的 scrollHeight 仍是整段对话的高度） */
+function countScreens(scrollEl) {
+  if (scrollEl) return scrollEl.scrollHeight / Math.max(scrollEl.clientHeight, 1)
+  return document.body.scrollHeight / Math.max(window.innerHeight, 1)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -311,34 +342,36 @@ async function scrollAndCollect() {
   }
   collector.collectOnce()
 
+  const { text, strategy } = pickExtraction(collector)
+  const screens = countScreens(scrollEl)
+  const warnings = qualityWarnings({ config, strategy, chars: text.length, screens })
+  if (warnings.length) console.warn('[content.js] Capture quality warnings:', warnings)
+  return {
+    title: document.title || window.location.href,
+    text,
+    strategy,
+    stats: { blocks: collector.blockCount(), chars: text.length, screens: Math.round(screens * 10) / 10 },
+    warnings,
+  }
+}
+
+function pickExtraction(collector) {
   // ── 3. 策略 A：按配置表选择器收集的结果 ──────────────────────────────────────
   const strategyAResult = collector.result()
   if (strategyAResult && strategyAResult.length > 100) {
-    return {
-      title: document.title || window.location.href,
-      text: strategyAResult,
-      strategy: 'A',
-    }
+    return { text: strategyAResult, strategy: 'A' }
   }
 
   // ── 4. 策略 B：TreeWalker fallback ───────────────────────────────────────────
   console.log('[content.js] Strategy A insufficient, falling back to TreeWalker')
   const strategyBResult = extractWithTreeWalker()
   if (strategyBResult && strategyBResult.length > 50) {
-    return {
-      title: document.title || window.location.href,
-      text: strategyBResult,
-      strategy: 'B',
-    }
+    return { text: strategyBResult, strategy: 'B' }
   }
 
   // ── 5. 终极兜底：document.body.innerText ─────────────────────────────────────
   console.warn('[content.js] Both strategies insufficient, using body.innerText')
-  return {
-    title: document.title || window.location.href,
-    text: document.body.innerText || '',
-    strategy: 'fallback',
-  }
+  return { text: document.body.innerText || '', strategy: 'fallback' }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -431,7 +464,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           throw new Error('Captured content is empty')
         }
         console.log(`[content.js] Scrape complete via strategy "${data.strategy}", ${data.text.length} chars`)
-        sendResponse({ success: true, text: data.text, title: data.title, strategy: data.strategy })
+        sendResponse({
+          success: true,
+          text: data.text,
+          title: data.title,
+          strategy: data.strategy,
+          stats: data.stats,
+          warnings: data.warnings,
+        })
       } catch (error) {
         console.error('[content.js] Scrape failed:', error)
         sendResponse({ success: false, error: error.message })

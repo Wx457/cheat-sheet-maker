@@ -40,6 +40,7 @@ import {
   updateCheatSheet,
 } from '@/lib/api'
 import { clearDraft, draftMatches, draftScopeFromSearch, readDraft, writeDraft } from '@/lib/draftStorage'
+import { toLayoutRecord } from '@/lib/sheetLayout'
 import SheetCanvas from '@/components/SheetCanvas'
 import StreamingStatus from '@/components/StreamingStatus'
 import type {
@@ -440,6 +441,8 @@ function EditorContent() {
   const restoredFromDraft   = useCheatSheetStore((s) => s.restoredFromDraft)
   const generationParams    = useCheatSheetStore((s) => s.generationParams)
   const setGenerationParams = useCheatSheetStore((s) => s.setGenerationParams)
+  const presetId            = useCheatSheetStore((s) => s.presetId)
+  const fontSize            = useCheatSheetStore((s) => s.fontSize)
   // 8-2 部分重新生成
   const selecting           = useCheatSheetStore((s) => s.selecting)
   const selectedCount       = useCheatSheetStore((s) => s.selectedIds.length)
@@ -479,13 +482,15 @@ function EditorContent() {
   const canExport      = sections.length > 0 && !isRegenerating
   // 加载的版本按它自己的 page_limit 排版（从课程页打开时 URL 只有 sheetId）
   const effectivePageLimit = generationParams?.page_limit ?? pageLimit
-  // 生成完成后，内容与最近一次成功保存不同 → 需要保存（首次保存前 savedSnapshot 为 null）
+  // 生成完成后，内容或排版与最近一次成功保存不同 → 需要保存（首次保存前 savedSnapshot 为 null）
   const isDirty =
     status === 'complete' &&
     sections.length > 0 &&
     (savedSnapshot === null ||
       savedSnapshot.sections !== sections ||
-      savedSnapshot.title !== metaTitle)
+      savedSnapshot.title !== metaTitle ||
+      savedSnapshot.presetId !== presetId ||
+      savedSnapshot.fontSize !== fontSize)
 
   // 生成请求参数：既发给 SSE 端点，也随首次保存记为该版本的 generation_params（8-2 重新生成复用）
   const generationPayload = useMemo<GenerateSheetRequest>(() => ({
@@ -551,8 +556,8 @@ function EditorContent() {
       const state = useCheatSheetStore.getState()
       // 重新生成进行中不保存：此时内容一半新一半旧
       if (state.status !== 'complete') return
-      const { metaTitle: title, sections: current, sheetId, pendingVersion } = state
-      const body = toSaveRequest(title, current)
+      const { metaTitle: title, sections: current, sheetId, pendingVersion, presetId: preset, fontSize: font } = state
+      const body = { ...toSaveRequest(title, current), layout: toLayoutRecord(preset, font) }
       setSaving(true)
       try {
         const record = sheetId
@@ -569,7 +574,7 @@ function EditorContent() {
           setSavedRecord(record)
           replaceSheetIdInUrl(record.id)
         }
-        markSaved({ title, sections: current })
+        markSaved({ title, sections: current, presetId: preset, fontSize: font })
         setSaveError(null)
       } catch (err) {
         if (epoch === epochRef.current) {
@@ -586,7 +591,7 @@ function EditorContent() {
     if (!isDirty) return
     const timer = setTimeout(persist, AUTOSAVE_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [isDirty, sections, metaTitle, persist])
+  }, [isDirty, sections, metaTitle, presetId, fontSize, persist])
 
   // ── 6-6：未保存的修改同步写进本标签页草稿；保存成功后删除 ──────────────────────
   useEffect(() => {
@@ -599,6 +604,7 @@ function EditorContent() {
         sheetId,
         title: metaTitle,
         sections: sections.map(({ title, items }) => ({ title, items })),
+        layout: toLayoutRecord(presetId, fontSize),
         savedAt: Date.now(),
         // 8-2：尚未保存的重新生成版本，刷新后要能继续保存成新版本
         ...(pendingVersion && !sheetId
@@ -608,7 +614,7 @@ function EditorContent() {
     } else if (savedSnapshot !== null) {
       clearDraft()
     }
-  }, [isDirty, status, sections, metaTitle, sheetId, savedSnapshot, draftScope, userId])
+  }, [isDirty, status, sections, metaTitle, presetId, fontSize, sheetId, savedSnapshot, draftScope, userId])
 
   // ── 自动触发（有插件参数时） ────────────────────────────────────────────────
   useEffect(() => {

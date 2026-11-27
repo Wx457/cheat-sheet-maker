@@ -1,8 +1,8 @@
 'use client'
 
 import { create } from 'zustand'
-import type { UISection, ContentItem, CheatSheetRecord, GenerationParams, Section } from '@/types'
-import { DEFAULT_PRESET, type FontSizeSetting, type PresetId } from '@/lib/sheetLayout'
+import type { UISection, ContentItem, CheatSheetRecord, GenerationParams, Section, SheetLayoutRecord } from '@/types'
+import { DEFAULT_PRESET, fromLayoutRecord, type FontSizeSetting, type PresetId } from '@/lib/sheetLayout'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // State shape
@@ -11,6 +11,9 @@ import { DEFAULT_PRESET, type FontSizeSetting, type PresetId } from '@/lib/sheet
 export interface SavedSnapshot {
   title: string
   sections: UISection[]
+  /** 保存时的排版；与当前 presetId / fontSize 不同也算未保存修改 */
+  presetId: PresetId
+  fontSize: FontSizeSetting
 }
 
 /**
@@ -57,7 +60,9 @@ interface CheatSheetState {
   /** 正在重写、尚未收到新内容的 section */
   regeneratingIds: string[]
 
-  // ── 排版设置（Phase 7；用户偏好，reset 不清空，暂不随小抄保存） ──────────
+  // ── 排版设置（Phase 7）：随版本保存（cheat_sheets.layout）；加载版本时恢复。
+  //    reset 不清空：新生成沿用上一次的设置；旧版本没有保存排版时也沿用当前设置
+  // ────────────────────────────────────────────────────────────────────────
   presetId: PresetId
   fontSize: FontSizeSetting
 
@@ -84,6 +89,7 @@ interface CheatSheetState {
     title: string
     sections: Pick<UISection, 'title' | 'items'>[]
     sheetId: string | null
+    layout?: SheetLayoutRecord
     /** 8-2：草稿是一个尚未保存的重新生成版本 */
     pending?: { version: PendingVersion; generationParams: GenerationParams | null; courseId: string | null }
   }) => void
@@ -180,33 +186,38 @@ export const useCheatSheetStore = create<CheatSheetState>((set) => ({
 
   markSaved: (savedSnapshot) => set({ savedSnapshot, restoredFromDraft: false }),
 
-  loadSheet: (record) => {
+  loadSheet: (record) => set((state) => {
     const sections: UISection[] = record.sections.map((s) => ({
       title: s.title,
       items: s.items,
       id: nextId(),
       isStreaming: false,
     }))
-    set({
+    // 版本保存了排版就恢复；旧版本（layout 为 null）沿用当前设置
+    const layout = fromLayoutRecord(record.layout) ?? { presetId: state.presetId, fontSize: state.fontSize }
+    return {
       sheetId: record.id,
       courseId: record.course_id,
       version: record.version,
       metaTitle: record.title,
       sections,
-      // 恢复的内容即已保存内容，避免恢复后立刻触发一次无意义的 PUT
-      savedSnapshot: { title: record.title, sections },
+      ...layout,
+      // 恢复的内容即已保存内容，避免恢复后立刻触发一次无意义的 PUT。
+      // 旧版本没有排版时，基线用当前设置：只有用户真的改了排版才会 PUT
+      savedSnapshot: { title: record.title, sections, ...layout },
       restoredFromDraft: false,
       generationParams: record.generation_params,
       pendingVersion: null,
-      status: 'complete',
+      status: 'complete' as const,
       error: null,
-    })
-  },
+    }
+  }),
 
   restoreDraft: (draft) =>
     set({
       sheetId: draft.sheetId,
       metaTitle: draft.title,
+      ...(fromLayoutRecord(draft.layout) ?? {}),
       sections: draft.sections.map((s) => ({
         title: s.title,
         items: s.items,

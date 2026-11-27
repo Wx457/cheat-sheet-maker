@@ -19,19 +19,13 @@ redis==5.3.1
 hiredis==3.3.0
 
 # LLM & AI
-google-generativeai==0.8.6
-google-api-core==2.28.1
-google-api-python-client==2.187.0
-google-auth==2.45.0
-google-auth-httplib2==0.3.0
-googleapis-common-protos==1.72.0
+google-genai==2.33.0  # Gemini（旧 google-generativeai 已被 Google 废弃，2026-11-27 迁移）
+google-auth==2.63.1
 openai==2.14.0
 
-# Google API Dependencies
+# gRPC / protobuf（qdrant-client 依赖）
 protobuf==5.29.5
-proto-plus==1.27.0
 grpcio==1.76.0
-grpcio-status==1.71.2
 
 # Vector Store & RAG
 qdrant-client==1.19.1  # 与 qdrant server v1.19.x 匹配（docker-compose.yml 固定镜像版本），升级时两边同步
@@ -73,9 +67,7 @@ h11==0.16.0
 click==8.3.1
 typing-extensions==4.15.0
 
-# Additional dependencies for Google APIs
-pyasn1==0.6.1
+# google-auth 的依赖
+pyasn1==0.6.5
 pyasn1-modules==0.4.2
 rsa==4.9.1
-uritemplate==4.2.0
-httplib2==0.31.0

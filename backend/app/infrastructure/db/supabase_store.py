@@ -28,7 +28,7 @@ DEFAULT_COURSE_NAME = "Uncategorized"
 _COURSE_COLUMNS = "id, name, archetype, academic_level, is_default, created_at, updated_at"
 _SHEET_COLUMNS = (
     "id, title, sections, course_id, version, origin, parent_sheet_id, generation_params, "
-    "created_at, updated_at"
+    "layout, created_at, updated_at"
 )
 _SHEET_SUMMARY_COLUMNS = "id, title, version, origin, parent_sheet_id, created_at, updated_at"
 
@@ -292,6 +292,7 @@ class SupabaseStore:
         generation_params: Optional[Dict[str, Any]] = None,
         origin: str = "generate",
         parent_sheet_id: Optional[str] = None,
+        layout: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         """新建一个版本（version = 课程内最大版本号 + 1）。
 
@@ -333,6 +334,7 @@ class SupabaseStore:
                     "generation_params": generation_params,
                     "origin": origin,
                     "parent_sheet_id": parent_sheet_id,
+                    "layout": layout,
                 }
             )
             .execute()
@@ -342,12 +344,23 @@ class SupabaseStore:
         return rows[0]
 
     def update_cheat_sheet(
-        self, user_id: str, sheet_id: str, title: str, sections: List[Dict[str, Any]]
+        self,
+        user_id: str,
+        sheet_id: str,
+        title: str,
+        sections: List[Dict[str, Any]],
+        layout: Optional[Dict[str, Any]] = None,
     ) -> Optional[Dict[str, Any]]:
-        """手动编辑：修改当前版本，不新建版本。sheet 不存在或不属于该用户时返回 None。"""
+        """手动编辑：修改当前版本，不新建版本。sheet 不存在或不属于该用户时返回 None。
+
+        layout 为 None 时保留已保存的排版。
+        """
+        fields: Dict[str, Any] = {"title": title, "sections": sections}
+        if layout is not None:
+            fields["layout"] = layout
         rows = (
             self.client.table("cheat_sheets")
-            .update({"title": title, "sections": sections})
+            .update(fields)
             .eq("id", sheet_id)
             .eq("user_id", user_id)
             .execute()

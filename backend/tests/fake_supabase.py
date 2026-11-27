@@ -134,6 +134,7 @@ class FakeSupabase:
         generation_params=None,
         origin="generate",
         parent_sheet_id=None,
+        layout=None,
     ):
         in_course = [
             s
@@ -160,6 +161,7 @@ class FakeSupabase:
             "origin": origin,
             "parent_sheet_id": parent_sheet_id,
             "generation_params": generation_params,
+            "layout": layout,
             "created_at": now,
             "updated_at": now,
         }
@@ -167,11 +169,13 @@ class FakeSupabase:
         self.touch_course(user_id, course_id)
         return row
 
-    def update_cheat_sheet(self, user_id, sheet_id, title, sections):
+    def update_cheat_sheet(self, user_id, sheet_id, title, sections, layout=None):
         row = self.sheets.get(sheet_id)
         if row is None or row["user_id"] != user_id:
             return None
         row.update(title=title, sections=sections, updated_at=self._now())
+        if layout is not None:
+            row["layout"] = layout
         return row
 
     def get_cheat_sheet(self, user_id, sheet_id):

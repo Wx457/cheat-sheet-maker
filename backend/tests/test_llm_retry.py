@@ -82,19 +82,23 @@ def test_openai_client_uses_shared_retry_wrapper(monkeypatch):
 def test_gemini_client_uses_shared_retry_wrapper(monkeypatch):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
 
+    monkeypatch.setattr(settings, "LLM_REQUEST_TIMEOUT_SECONDS", 77)
     captured = {"configured_key": None}
 
-    class FakeModel:
-        def generate_content(self, prompt):
-            captured["prompt"] = prompt
+    class FakeModels:
+        def generate_content(self, model, contents, config):
+            captured["prompt"] = contents
+            captured["model"] = model
+            captured["mime"] = config.response_mime_type
             return SimpleNamespace(text='{"ok": true}')
 
-    monkeypatch.setattr(
-        gemini_client.genai,
-        "configure",
-        lambda api_key: captured.__setitem__("configured_key", api_key),
-    )
-    monkeypatch.setattr(gemini_client.genai, "GenerativeModel", lambda **kwargs: FakeModel())
+    class FakeClient:
+        def __init__(self, api_key, http_options):
+            captured["configured_key"] = api_key
+            captured["timeout_ms"] = http_options.timeout
+            self.models = FakeModels()
+
+    monkeypatch.setattr(gemini_client.genai, "Client", FakeClient)
 
     def fake_retry(operation_name, func, sleep_fn=None):
         captured["operation_name"] = operation_name
@@ -108,4 +112,33 @@ def test_gemini_client_uses_shared_retry_wrapper(monkeypatch):
     assert captured["configured_key"] == "test-key"
     assert captured["operation_name"] == "Gemini generate_content"
     assert captured["prompt"] == "hello world"
+    assert captured["model"] == "gemini-2.5-flash"
+    assert captured["mime"] == "application/json"
+    assert captured["timeout_ms"] == 77_000
     assert result == '{"ok": true}'
+
+
+def test_gemini_stream_skips_chunks_without_text(monkeypatch):
+    monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
+
+    class FakeModels:
+        def generate_content_stream(self, model, contents, config):
+            assert config.response_mime_type == "text/plain"
+            # 流末尾只带 finish_reason 的 chunk：text 为 None
+            return iter(
+                [SimpleNamespace(text="a"), SimpleNamespace(text=None), SimpleNamespace(text="b")]
+            )
+
+    class FakeClient:
+        def __init__(self, api_key, http_options):
+            self.models = FakeModels()
+
+    monkeypatch.setattr(gemini_client.genai, "Client", FakeClient)
+    assert list(gemini_client.GeminiClient().generate_text_stream("p")) == ["a", "b"]
+
+
+def test_google_genai_server_error_is_retryable():
+    from google.genai import errors
+
+    exc = errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
+    assert retry_utils.is_retryable_llm_error(exc)

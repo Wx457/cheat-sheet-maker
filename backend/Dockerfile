@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 # backend/Dockerfile
-FROM python:3.10-slim
+# 与 CI（.github/workflows/backend-tests.yml）保持同一 Python 版本
+FROM python:3.12-slim
 
 # 设置工作目录
 WORKDIR /app

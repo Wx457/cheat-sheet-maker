@@ -124,10 +124,17 @@ export interface UISection extends Section {
 
 // ── 小抄持久化（/api/cheat-sheets，Supabase） ─────────────────────────────
 
+/** 随版本保存的编辑器排版（格式预设 + 字号）。取值见 lib/sheetLayout.ts */
+export interface SheetLayoutRecord {
+  preset_id: string
+  font_size: 'auto' | number
+}
+
 /** PUT 请求体（手动编辑当前版本）：只含 {title, items}，不含前端 id / isStreaming */
 export interface CheatSheetSaveRequest {
   title: string
   sections: Section[]
+  layout?: SheetLayoutRecord
 }
 
 export type SheetOrigin = 'generate' | 'regenerate'
@@ -152,6 +159,8 @@ export interface CheatSheetRecord {
   origin: SheetOrigin
   parent_sheet_id: string | null
   generation_params: GenerationParams | null
+  /** null：旧版本没有保存排版，沿用编辑器当前设置 */
+  layout: SheetLayoutRecord | null
   created_at: string
   updated_at: string
 }

@@ -48,6 +48,7 @@ create table public.cheat_sheets (
   version            integer not null default 1,
   origin             text not null default 'generate',   -- generate | regenerate
   generation_params  jsonb,                              -- 生成参数（主题、page_limit、level……；重新生成时含 regeneration）
+  layout             jsonb,                              -- 编辑器排版 {preset_id, font_size}；null = 用编辑器当前设置
   title              text not null default '',
   sections           jsonb not null default '[]'::jsonb, -- 只存 [{title, items}]，不含前端 id / isStreaming
   created_at         timestamptz not null default now(),

@@ -173,3 +173,30 @@ def test_create_records_parent_and_origin(monkeypatch):
     assert child["parent_sheet_id"] == parent["id"]
     assert child["origin"] == "regenerate"
     assert child["version"] == 2
+
+
+def test_layout_is_saved_with_version_and_updated_by_put(monkeypatch):
+    store = FakeSupabase()
+    client = create_client(monkeypatch, store)
+
+    created = create(client, layout={"preset_id": "dense", "font_size": 7.5}).json()
+    assert created["layout"] == {"preset_id": "dense", "font_size": 7.5}
+
+    url = f"/api/cheat-sheets/{created['id']}"
+    # 不带 layout 的 PUT（旧客户端）不清掉已保存的排版
+    body = {"title": "t", "sections": []}
+    assert (
+        client.put(url, headers=bearer("anon-1"), json=body).json()["layout"]["preset_id"]
+        == "dense"
+    )
+
+    body["layout"] = {"preset_id": "two-column", "font_size": "auto"}
+    updated = client.put(url, headers=bearer("anon-1"), json=body).json()
+    assert updated["layout"] == {"preset_id": "two-column", "font_size": "auto"}
+    assert client.get(url, headers=bearer("anon-1")).json()["layout"]["font_size"] == "auto"
+
+
+def test_layout_font_size_is_validated(monkeypatch):
+    client = create_client(monkeypatch, FakeSupabase())
+    response = create(client, layout={"preset_id": "dense", "font_size": 99})
+    assert response.status_code == 422

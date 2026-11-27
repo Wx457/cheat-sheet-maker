@@ -916,7 +916,7 @@ async function scrapePageContent() {
   try {
     const response = await chrome.tabs.sendMessage(tab.id, { action: 'scrape' })
     if (response?.success && response.text && response.title) {
-      return { text: response.text, title: response.title, url: tab.url }
+      return { text: response.text, title: response.title, url: tab.url, warnings: response.warnings || [] }
     }
     throw new Error(response?.error || 'Failed to get page content')
   } catch (err) {
@@ -939,7 +939,7 @@ async function handleScanPage() {
 
   setIngestButtonState(btn, 'loading', 'Scanning…')
   try {
-    const { text, title, url } = await scrapePageContent()
+    const { text, title, url, warnings } = await scrapePageContent()
     if (!text?.trim()) throw new Error('Page content is empty, cannot save')
 
     const estChunks = estimateChunks(text.length)
@@ -959,7 +959,12 @@ async function handleScanPage() {
       body: JSON.stringify({ text, source: title || url, course_id: selectedCourseId || undefined }),
     })
     await ensureOk(res, 'Save failed')
-    handleIngestResponse(await res.json(), btn, 'Scan & Add to KB')
+    const data = await res.json()
+    handleIngestResponse(data, btn, 'Scan & Add to KB')
+    // 抓取质量自检（content.js qualityWarnings）：内容已入库，提示用户核对；截断提示优先显示
+    if (warnings.length && !data.truncated) {
+      showNotice(`Saved, but please check: ${warnings.join(' ')}`, 'warning', 12000)
+    }
   } catch (err) {
     setIngestButtonState(btn, 'idle', 'Scan & Add to KB')
     if (err instanceof NotSignedInError) { handleNotSignedIn(); return }

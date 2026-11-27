@@ -14,6 +14,7 @@ RETRYABLE_CLASS_NAMES = {
     "RateLimitError",
     "ServiceUnavailable",
     "ResourceExhausted",
+    "ServerError",  # google-genai：5xx（429 是 ClientError，靠消息里的 "429" 识别）
 }
 
 RETRYABLE_MESSAGE_KEYWORDS = (

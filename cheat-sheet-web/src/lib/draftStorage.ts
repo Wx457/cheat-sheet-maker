@@ -20,7 +20,7 @@
  * 恢复后自动保存会继续把它 POST 成新版本。
  */
 
-import type { ContentItem, GenerationParams } from '@/types'
+import type { ContentItem, GenerationParams, SheetLayoutRecord } from '@/types'
 import type { PendingVersion } from '@/stores/cheatSheetStore'
 
 const STORAGE_KEY = 'cheatsheet-draft:v1'
@@ -31,6 +31,8 @@ export interface Draft {
   sheetId: string | null
   title: string
   sections: { title: string; items: ContentItem[] }[]
+  /** 排版（随版本保存，未保存的排版修改也要能恢复） */
+  layout?: SheetLayoutRecord
   savedAt: number
   /** 8-2：尚未保存的重新生成版本 */
   pending?: { version: PendingVersion; generationParams: GenerationParams | null; courseId: string | null }

@@ -62,6 +62,7 @@ async def create_cheat_sheet(
             payload.generation_params,
             payload.origin.value,
             parent_id,
+            payload.layout.model_dump() if payload.layout else None,
         )
     except HTTPException:
         raise
@@ -86,6 +87,7 @@ async def update_cheat_sheet(
             str(sheet_id),
             payload.title,
             [s.model_dump() for s in payload.sections],
+            payload.layout.model_dump() if payload.layout else None,
         )
     except Exception as e:
         traceback.print_exc()
