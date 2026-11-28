@@ -13,7 +13,7 @@
  *  - /api/generate/regenerate  8-2 部分重新生成（startRegenerateStreaming），section 事件带 _index
  */
 
-import { authHeaders, type TokenGetter } from '@/lib/api'
+import { authHeaders, errorDetailMessage, type TokenGetter } from '@/lib/api'
 import type {
   GenerateSheetRequest,
   RegenerateSectionsRequest,
@@ -78,7 +78,10 @@ async function streamSSE(
   }
 
   if (!response.ok) {
-    onError(new Error(`HTTP ${response.status}: ${response.statusText}`))
+    // 429（用量限额）等错误：显示后端给的说明（detail.message），不只是状态码
+    const body = await response.text().catch(() => '')
+    const message = body ? errorDetailMessage(body) : response.statusText
+    onError(new Error(response.status === 429 ? message : `HTTP ${response.status}: ${message}`))
     return
   }
 

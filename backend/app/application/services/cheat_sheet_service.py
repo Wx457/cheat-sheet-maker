@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import json
 import logging
 import threading
@@ -445,8 +446,9 @@ class CheatSheetService:
             finally:
                 loop.call_soon_threadsafe(chunk_queue.put_nowait, _SENTINEL)
 
-        # 不 await：队列创建后立即进入消费循环
-        producer = loop.run_in_executor(None, _produce)
+        # 不 await：队列创建后立即进入消费循环。
+        # copy_context().run：让生产者线程继承 ContextVar 里的 token 计量器（run_in_executor 默认不复制）
+        producer = loop.run_in_executor(None, contextvars.copy_context().run, _produce)
 
         buffer = ""
         current_section: dict | None = None

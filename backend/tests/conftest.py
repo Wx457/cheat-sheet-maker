@@ -14,7 +14,7 @@ from clerk_backend_api.security.types import (  # noqa: E402
     RequestState,
 )
 
-from app.application.services import course_service  # noqa: E402
+from app.application.services import course_service, usage_service  # noqa: E402
 from app.core import auth as auth_module  # noqa: E402
 from app.core.config import settings  # noqa: E402
 from app.infrastructure.cache import redis_cache  # noqa: E402
@@ -47,6 +47,8 @@ def no_supabase_courses(monkeypatch):
     resolve_course 返回 None，等价于"未接 Supabase、检索覆盖用户全部知识库"。
     需要课程的测试自己再 monkeypatch course_service.get_supabase_store。"""
     monkeypatch.setattr(course_service, "get_supabase_store", lambda: None)
+    # 用量统计同理：默认不检查、不记录（test_usage.py 自己接 FakeSupabase）
+    monkeypatch.setattr(usage_service, "get_supabase_store", lambda: None)
 
 
 @pytest.fixture(autouse=True)

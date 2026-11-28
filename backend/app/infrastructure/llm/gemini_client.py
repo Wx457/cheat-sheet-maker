@@ -8,6 +8,7 @@ from google.genai import types
 
 from app.core.config import settings
 from app.infrastructure.llm.retry_utils import run_with_exponential_backoff
+from app.infrastructure.llm.usage_meter import record_llm_usage
 
 load_dotenv()
 
@@ -44,7 +45,9 @@ class GeminiClient:
                     ) from exc
                 raise
 
-        return run_with_exponential_backoff("Gemini generate_content", _wrapped)
+        response = run_with_exponential_backoff("Gemini generate_content", _wrapped)
+        record_llm_usage(getattr(response, "usage_metadata", None))
+        return response
 
     def generate_text(self, prompt: str, response_schema: Optional[object] = None) -> str:
         """JSON 模式生成，返回原始文本；传 response_schema（Pydantic 模型）时由服务端约束结构。"""
@@ -57,16 +60,22 @@ class GeminiClient:
         - 不用 response_schema / JSON 模式：JSON 模式下模型会缓冲完整响应再一次性吐出，
           破坏流式效果；格式约束由 prompt 承担（NDJSON，见 REPO.md §1）。
         - 流末尾常有只带 finish_reason、没有文本 Part 的 chunk，此时 chunk.text 为 None，跳过。
+        - usage_metadata 是累计值，取最后一个；调用方提前停止（客户端断开）时在 finally 里照样记录。
         """
         stream = self.client.models.generate_content_stream(
             model=self.model_name,
             contents=prompt,
             config=types.GenerateContentConfig(response_mime_type="text/plain"),
         )
-        for chunk in stream:
-            text = chunk.text
-            if text:
-                yield text
+        usage = None
+        try:
+            for chunk in stream:
+                usage = getattr(chunk, "usage_metadata", None) or usage
+                text = chunk.text
+                if text:
+                    yield text
+        finally:
+            record_llm_usage(usage)
 
     def generate_json(self, prompt: str) -> dict:
         response_text = self.generate_text(prompt)

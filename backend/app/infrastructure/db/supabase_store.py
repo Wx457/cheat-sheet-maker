@@ -1,9 +1,11 @@
-"""Supabase (PostgreSQL) store — users / courses / cheat_sheets / ingest_batches.
+"""Supabase (PostgreSQL) store — users / courses / cheat_sheets / ingest_batches / usage_events.
 
 Access model (see UPGRADE_PLAN 3-2): all tables have RLS enabled with no
 policies, so only this backend — using SUPABASE_SECRET_KEY, which bypasses RLS —
 can read or write them. Because RLS is bypassed, every query here MUST filter by
-the owning user_id; never expose a method that skips that filter.
+the owning user_id; never expose a method that skips that filter. The single
+exception is list_usage_events_since (admin-only usage report, guarded by
+require_admin at the API layer).
 Schema: backend/schema.sql.
 
 All methods are synchronous (supabase-py sync client); call them from async code
@@ -29,6 +31,9 @@ _COURSE_COLUMNS = "id, name, archetype, academic_level, is_default, created_at, 
 _SHEET_COLUMNS = (
     "id, title, sections, course_id, version, origin, parent_sheet_id, generation_params, "
     "layout, created_at, updated_at"
+)
+_USAGE_COLUMNS = (
+    "kind, cached, succeeded, billable, input_tokens, output_tokens, thinking_tokens, created_at"
 )
 _SHEET_SUMMARY_COLUMNS = "id, title, version, origin, parent_sheet_id, created_at, updated_at"
 
@@ -102,7 +107,7 @@ class SupabaseStore:
 
         target_id = clerk_rows[0]["id"]
         remap = self._merge_courses(anon["id"], target_id)
-        for table in ("cheat_sheets", "ingest_batches"):
+        for table in ("cheat_sheets", "ingest_batches", "usage_events"):
             self.client.table(table).update({"user_id": target_id}).eq(
                 "user_id", anon["id"]
             ).execute()
@@ -410,6 +415,66 @@ class SupabaseStore:
         if course_id:
             query = query.eq("course_id", course_id)
         query.execute()
+
+    # ── usage_events（上线准备 L-1）──────────────────────────────────────────
+
+    def count_custom_courses(self, user_id: str) -> int:
+        """自建课程数（不含默认课程），用于课程数限额。"""
+        res = (
+            self.client.table("courses")
+            .select("id", count="exact", head=True)
+            .eq("user_id", user_id)
+            .eq("is_default", False)
+            .execute()
+        )
+        return int(res.count or 0)
+
+    def record_usage_event(self, user_id: str, event: Dict[str, Any]) -> None:
+        self.client.table("usage_events").insert({**event, "user_id": user_id}).execute()
+
+    def count_billable_usage(self, user_id: str, kind: str, since_iso: str) -> int:
+        res = (
+            self.client.table("usage_events")
+            .select("id", count="exact", head=True)
+            .eq("user_id", user_id)
+            .eq("kind", kind)
+            .eq("billable", True)
+            .gte("created_at", since_iso)
+            .execute()
+        )
+        return int(res.count or 0)
+
+    def list_user_usage_events(self, user_id: str, since_iso: str) -> List[Dict[str, Any]]:
+        return (
+            self.client.table("usage_events")
+            .select(_USAGE_COLUMNS)
+            .eq("user_id", user_id)
+            .gte("created_at", since_iso)
+            .execute()
+            .data
+        )
+
+    def list_usage_events_since(self, since_iso: str) -> List[Dict[str, Any]]:
+        """所有用户的用量（含 users.clerk_id）。仅供管理员报表：API 层必须先 require_admin。"""
+        rows = []
+        page = 1000
+        start = 0
+        while True:
+            batch = (
+                self.client.table("usage_events")
+                .select(f"{_USAGE_COLUMNS}, users(clerk_id)")
+                .gte("created_at", since_iso)
+                .order("created_at", desc=True)
+                .range(start, start + page - 1)
+                .execute()
+                .data
+            )
+            for row in batch:
+                row["clerk_id"] = (row.pop("users", None) or {}).get("clerk_id")
+            rows.extend(batch)
+            if len(batch) < page:
+                return rows
+            start += page
 
 
 _store: Optional[SupabaseStore] = None

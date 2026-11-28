@@ -68,6 +68,12 @@ class Settings:
     MAX_CHUNKS_PER_USER: int = int(os.getenv("MAX_CHUNKS_PER_USER", "500"))
     MAX_CHUNKS_PER_INGEST: int = int(os.getenv("MAX_CHUNKS_PER_INGEST", "200"))
 
+    # 用量限额（上线准备 L-1；免费版占位值，0 = 不限；ADMIN_USER_IDS 不受限）
+    USAGE_GENERATE_PER_MONTH: int = int(os.getenv("USAGE_GENERATE_PER_MONTH", "20"))
+    USAGE_REGENERATE_PER_DAY: int = int(os.getenv("USAGE_REGENERATE_PER_DAY", "10"))
+    USAGE_OUTLINE_PER_DAY: int = int(os.getenv("USAGE_OUTLINE_PER_DAY", "20"))
+    USAGE_MAX_COURSES: int = int(os.getenv("USAGE_MAX_COURSES", "10"))  # 自建课程，不含默认课程
+
 
 # 创建全局配置实例
 settings = Settings()

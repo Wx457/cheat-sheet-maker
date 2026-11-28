@@ -15,7 +15,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Body, HTTPException
 
+from app.api.usage import quota_exceeded_http
 from app.application.services.course_service import CourseNotFoundError, CourseService
+from app.application.services.usage_service import UsageQuotaExceeded
 from app.core.auth import CurrentUserId
 from app.infrastructure.cache.redis_cache import get_cheat_sheet_cache
 from app.infrastructure.db.supabase_store import DuplicateCourseNameError
@@ -74,6 +76,8 @@ async def create_course(
         )
     except DuplicateCourseNameError:
         raise _duplicate(payload.name)
+    except UsageQuotaExceeded as e:
+        raise quota_exceeded_http(e)
     except Exception as e:
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=f"创建课程时发生错误: {str(e)}")

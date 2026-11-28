@@ -12,6 +12,7 @@ import type {
   Course,
   CourseDetail,
   CourseUpdateRequest,
+  UsageSummary,
 } from '@/types'
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000'
@@ -32,10 +33,28 @@ export async function authHeaders(getToken: TokenGetter): Promise<Record<string,
 // 内部工具
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** 非 2xx 响应。保留 status，调用方可区分 404 等情况 */
+/**
+ * 从错误响应体里取出给人看的说明：FastAPI 的 detail 可能是字符串，
+ * 也可能是对象（如 429 限额：{code: 'quota_exceeded', message, ...}）。取不到则返回原文。
+ */
+export function errorDetailMessage(body: string): string {
+  try {
+    const parsed = JSON.parse(body) as { detail?: unknown }
+    const detail = parsed?.detail
+    if (typeof detail === 'string' && detail.trim()) return detail
+    if (detail && typeof detail === 'object' && typeof (detail as { message?: unknown }).message === 'string') {
+      return (detail as { message: string }).message
+    }
+  } catch {
+    // 不是 JSON：原样返回
+  }
+  return body
+}
+
+/** 非 2xx 响应。保留 status，调用方可区分 404 / 429 等情况 */
 export class ApiError extends Error {
   constructor(public readonly status: number, detail: string) {
-    super(`API ${status}: ${detail}`)
+    super(status === 429 ? errorDetailMessage(detail) : `API ${status}: ${errorDetailMessage(detail)}`)
     this.name = 'ApiError'
   }
 }
@@ -137,4 +156,13 @@ export async function deleteCourse(
   getToken: TokenGetter,
 ): Promise<{ deleted_sheets: number; deleted_chunks: number }> {
   return apiFetch(`/api/courses/${encodeURIComponent(id)}`, { method: 'DELETE' }, getToken)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 用量与限额（上线准备 L-1）
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** 当前用户各项限额的已用 / 上限 / 重置时间。未配置 Supabase 的本地环境 → ApiError 503 */
+export async function getUsage(getToken: TokenGetter, signal?: AbortSignal): Promise<UsageSummary> {
+  return apiFetch<UsageSummary>('/api/usage', { method: 'GET', signal }, getToken)
 }

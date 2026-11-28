@@ -14,8 +14,8 @@ import { Suspense, useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { UserButton, useAuth } from '@clerk/nextjs'
-import { ApiError, deleteCourse, getCourse, listCourses, updateCourse } from '@/lib/api'
-import type { AcademicLevel, Course, CourseArchetype, CourseDetail } from '@/types'
+import { ApiError, deleteCourse, getCourse, getUsage, listCourses, updateCourse } from '@/lib/api'
+import type { AcademicLevel, Course, CourseArchetype, CourseDetail, UsageQuota, UsageSummary } from '@/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 展示用文案
@@ -106,6 +106,64 @@ function CourseBadges({ course }: { course: Course }) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// 用量（上线准备 L-1）：各项限额的已用 / 上限；取不到（本地未接 Supabase 等）就不显示
+// ─────────────────────────────────────────────────────────────────────────────
+
+const QUOTA_LABEL: Record<UsageQuota['kind'], string> = {
+  generate: 'Generations',
+  regenerate: 'Regenerations',
+  outline: 'Outlines',
+  courses: 'Courses',
+  chunks: 'Knowledge base',
+}
+
+const QUOTA_SUFFIX: Record<UsageQuota['kind'], string> = {
+  generate: 'this month',
+  regenerate: 'today',
+  outline: 'today',
+  courses: '',
+  chunks: 'chunks',
+}
+
+function QuotaChip({ quota }: { quota: UsageQuota }) {
+  const used = quota.used ?? '–'
+  const full = quota.limit !== null && quota.used !== null && quota.used >= quota.limit
+  const title = quota.resets_at ? `Resets ${formatDate(quota.resets_at)}` : undefined
+  return (
+    <span title={title}
+      className={`rounded-full px-2.5 py-1 text-xs tabular-nums ${full
+        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+        : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'}`}>
+      {QUOTA_LABEL[quota.kind]} {used}{quota.limit !== null ? ` / ${quota.limit}` : ''}
+      {QUOTA_SUFFIX[quota.kind] && ` ${QUOTA_SUFFIX[quota.kind]}`}
+    </span>
+  )
+}
+
+function UsageBar() {
+  const { getToken } = useAuth()
+  const [usage, setUsage] = useState<UsageSummary | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getUsage(getToken, controller.signal)
+      .then(setUsage)
+      .catch(() => { /* 用量只是附加信息：失败时静默不显示 */ })
+    return () => controller.abort()
+  }, [getToken])
+
+  if (!usage) return null
+  return (
+    <div className="mb-6 flex flex-wrap items-center gap-1.5">
+      <span className="text-xs text-zinc-500 dark:text-zinc-400 mr-1">
+        {usage.exempt ? 'Usage (no limits)' : `Usage · ${usage.plan} plan`}
+      </span>
+      {usage.quotas.map((q) => <QuotaChip key={q.kind} quota={q} />)}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // 课程列表
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -129,10 +187,11 @@ function CourseList() {
   return (
     <Shell>
       <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">Your courses</h1>
-      <p className="mt-1 mb-6 text-sm text-zinc-500 dark:text-zinc-400">
+      <p className="mt-1 mb-4 text-sm text-zinc-500 dark:text-zinc-400">
         Every generation is saved as a new version in its course. Create courses and generate
         cheat sheets from the Chrome extension.
       </p>
+      <UsageBar />
 
       {error && <ErrorBox message={`Could not load courses: ${error}`} onRetry={() => load()} />}
       {!error && courses === null && <Spinner />}

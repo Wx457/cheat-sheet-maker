@@ -207,3 +207,29 @@ export interface OutlineTaskResult {
   topics: TopicNode[]
   degraded_reason?: string
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 用量与限额（上线准备 L-1）：GET /api/usage
+// ─────────────────────────────────────────────────────────────────────────────
+
+export type UsageQuotaKind = 'generate' | 'regenerate' | 'outline' | 'courses' | 'chunks'
+
+export interface UsageQuota {
+  kind: UsageQuotaKind
+  /** 'month' / 'day'（UTC 自然周期）；null = 不随时间重置的数量上限 */
+  period: 'month' | 'day' | null
+  /** null = 不限（管理员或配置为 0） */
+  limit: number | null
+  /** chunks 计数失败时为 null */
+  used: number | null
+  resets_at: string | null
+}
+
+export interface UsageSummary {
+  plan: string
+  exempt: boolean
+  quotas: UsageQuota[]
+  tokens_this_month: { input_tokens: number; output_tokens: number; thinking_tokens: number; calls: number }
+  period_start: string
+  period_end: string
+}

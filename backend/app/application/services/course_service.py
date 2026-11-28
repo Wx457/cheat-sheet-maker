@@ -14,6 +14,7 @@ import logging
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
+from app.application.services.usage_service import check_course_quota
 from app.infrastructure.db.supabase_store import SupabaseStore, get_supabase_store
 from app.infrastructure.rag.qdrant_store import QdrantVectorStore, get_qdrant_store
 
@@ -90,6 +91,8 @@ class CourseService:
         academic_level: Optional[str],
     ) -> Dict[str, Any]:
         user_id = await self._db_user_id(clerk_id)
+        # 上线准备 L-1：自建课程数限额（满了抛 UsageQuotaExceeded → API 层 429）
+        await asyncio.to_thread(check_course_quota, self.db, user_id, clerk_id)
         row = await asyncio.to_thread(
             self.db.create_course, user_id, name, archetype, academic_level
         )

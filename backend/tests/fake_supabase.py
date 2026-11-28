@@ -183,3 +183,46 @@ class FakeSupabase:
         if row is None or row["user_id"] != user_id:
             return None
         return row
+
+    # ── usage_events（上线准备 L-1）──────────────────────────────────────────
+    # created_at 用真实当前时间：限额按 UTC 自然月 / 日计，假时钟（2026-01-01）会落在周期外
+
+    def count_custom_courses(self, user_id):
+        return sum(
+            1 for c in self.courses.values() if c["user_id"] == user_id and not c["is_default"]
+        )
+
+    def record_usage_event(self, user_id, event):
+        if not hasattr(self, "usage"):
+            self.usage = []
+        self.usage.append(
+            {**event, "user_id": user_id, "created_at": datetime.now(timezone.utc).isoformat()}
+        )
+
+    def _usage_rows(self):
+        return getattr(self, "usage", [])
+
+    def count_billable_usage(self, user_id, kind, since_iso):
+        return sum(
+            1
+            for e in self._usage_rows()
+            if e["user_id"] == user_id
+            and e["kind"] == kind
+            and e["billable"]
+            and e["created_at"] >= since_iso
+        )
+
+    def list_user_usage_events(self, user_id, since_iso):
+        return [
+            dict(e)
+            for e in self._usage_rows()
+            if e["user_id"] == user_id and e["created_at"] >= since_iso
+        ]
+
+    def list_usage_events_since(self, since_iso):
+        clerk_by_db = {v: k for k, v in self.users.items()}
+        return [
+            {**e, "clerk_id": clerk_by_db.get(e["user_id"])}
+            for e in self._usage_rows()
+            if e["created_at"] >= since_iso
+        ]

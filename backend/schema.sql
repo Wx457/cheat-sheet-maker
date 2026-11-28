@@ -75,8 +75,29 @@ create table public.ingest_batches (
 create index ingest_batches_user_created_idx on public.ingest_batches (user_id, created_at desc);
 create index ingest_batches_course_idx on public.ingest_batches (course_id);
 
+-- ── usage_events（上线准备 L-1）─────────────────────────────────────────────
+-- 每次调用 Gemini 的请求一行。billable = 计入限额：未命中缓存，且成功或已推送出至少 1 个 section。
+-- 命中缓存 / 产出前就失败的请求也记录（billable = false），用于分析缓存命中率和失败率。
+create table public.usage_events (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null references public.users(id) on delete cascade,
+  course_id        uuid references public.courses(id) on delete set null,
+  kind             text not null check (kind in ('outline', 'generate', 'regenerate')),
+  model            text,
+  cached           boolean not null default false,
+  succeeded        boolean not null,
+  billable         boolean not null,
+  input_tokens     integer not null default 0,
+  output_tokens    integer not null default 0,
+  thinking_tokens  integer not null default 0,   -- Gemini 2.5 thinking token（按输出计费）
+  created_at       timestamptz not null default now()
+);
+create index usage_events_user_kind_created_idx on public.usage_events (user_id, kind, created_at desc);
+create index usage_events_created_idx on public.usage_events (created_at desc);
+
 -- ── RLS：开启且不加 policy ───────────────────────────────────────────────────
 alter table public.users          enable row level security;
 alter table public.courses        enable row level security;
 alter table public.cheat_sheets   enable row level security;
 alter table public.ingest_batches enable row level security;
+alter table public.usage_events   enable row level security;
