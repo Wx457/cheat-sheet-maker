@@ -267,6 +267,7 @@ async function handleCourseSelectChange(e) {
     return
   }
   showNewCourseForm(false)
+  headerPinnedOpen = false   // 换课程：恢复按 chunk 数自动折叠
   await setSelectedCourse(value)
   await syncChunkCountFromServer()
 }
@@ -540,6 +541,9 @@ function updateLaunchButton() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 let headerCollapsed = false
+// 用户手动展开过基本信息栏：之后的自动折叠（同步 chunk 数、ingest 后）都不再生效，
+// 直到用户手动 Collapse、切换课程或清空知识库
+let headerPinnedOpen = false
 
 function collectFormData() {
   const course = selectedCourse()
@@ -580,8 +584,14 @@ function setHeaderCollapsed(collapsed) {
   buildHeaderSummary()
 }
 
+/** 程序触发的折叠 / 展开：用户手动展开过时不自动折叠 */
+function autoSetHeaderCollapsed(collapsed) {
+  if (collapsed && headerPinnedOpen) return
+  setHeaderCollapsed(collapsed)
+}
+
 function autoCollapseHeaderIfNeeded() {
-  if (chunkCount > 0 && !headerCollapsed) setHeaderCollapsed(true)
+  if (chunkCount > 0 && !headerCollapsed) autoSetHeaderCollapsed(true)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -632,7 +642,7 @@ async function syncChunkCountFromServer() {
         chunkCount = data.chunks_count
         updateChunkCounter()
         persistChunkCount()
-        setHeaderCollapsed(chunkCount > 0)
+        autoSetHeaderCollapsed(chunkCount > 0)
         updateLaunchButton()
       }
     } else {
@@ -887,6 +897,7 @@ async function handleResetKnowledgeBase() {
     updateChunkCounter()
     persistChunkCount()
     chrome.storage.local.remove(['last_ingest_batch_id', 'last_ingest_at'])
+    headerPinnedOpen = false
     setHeaderCollapsed(false)
     updateLaunchButton()
     showNotice('Knowledge base cleared!', 'success', 2200)
@@ -1081,11 +1092,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Header accordion
   document.getElementById('headerSummary')?.addEventListener('click', () => {
+    headerPinnedOpen = true
     setHeaderCollapsed(false)
     document.getElementById('courseSelect')?.focus()
   })
   document.getElementById('toggleHeaderBtn')?.addEventListener('click', () => {
     setHeaderCollapsed(!headerCollapsed)
+    headerPinnedOpen = !headerCollapsed
   })
 
   // Courses

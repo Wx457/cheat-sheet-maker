@@ -104,6 +104,30 @@ def escape_latex_backslashes(json_line: str) -> str:
     return _BACKSLASH_ESCAPE.sub(_fix, json_line)
 
 
+# JSON 解码后仍是两个反斜杠、且后面紧跟字母或定界符：模型多转义了一层（见 REPO.md §12）
+_OVERESCAPED_LATEX = re.compile(r"(?<!\\)\\\\(?=[A-Za-z()\[\]{}])")
+
+
+def collapse_overescaped_latex(value):
+    """修复 LLM 把 LaTeX 反斜杠写成四个（JSON 解码后是 \\\\theta）的情况，递归处理 dict / list。
+
+    prompt 要求 "反斜杠写两遍"，Gemini 有时在 JSON 转义之外再多写一层，同一段里还会混用
+    （\\(、\\text 正确，\\\\mathbf、\\\\pi 多了一层）。解码后的 "\\\\mathbf" 在 LaTeX 里是
+    "换行 + mathbf"，KaTeX 渲染失败，前端显示原文。
+
+    规则：解码后的 "\\\\" 紧跟字母或 ( ) [ ] { } 时折叠成单个反斜杠。
+    取舍：真正的 LaTeX 换行紧跟字母（"a\\\\b"，无空格）会被误折叠；LLM 的矩阵 / aligned
+    输出里 \\\\ 后几乎总有空格，可以接受。
+    """
+    if isinstance(value, str):
+        return _OVERESCAPED_LATEX.sub(r"\\", value)
+    if isinstance(value, list):
+        return [collapse_overescaped_latex(v) for v in value]
+    if isinstance(value, dict):
+        return {k: collapse_overescaped_latex(v) for k, v in value.items()}
+    return value
+
+
 def densify_item_content(text: str) -> str:
     """
     压缩单个 item 内部的换行，减少 PDF 版面浪费。

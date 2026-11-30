@@ -108,3 +108,31 @@ def test_flat_format_items_are_grouped_under_section():
         "items": [{"type": "text", "content": "a"}, {"type": "text", "content": "b"}],
     }
     assert events[2] == {"title": "S2", "items": []}
+
+
+def test_overescaped_latex_is_collapsed():
+    # 2026-11-30 实际抓到：同一段里 \\( 正确、\\\\mathbf 多转义了一层（REPO.md §12）
+    events = run_stream(
+        [
+            '{"_type": "meta", "title": "GMM"}\n',
+            r'{"title": "Mixture", "items": ['
+            r'{"type": "text", "content": "density \\(p(\\\\mathbf{x}) = \\\\sum_k \\pi_k\\)"}, '
+            r'{"type": "equation", "content": "\\\\gamma = \\\\frac{a}{b} \\, \text{where } x"}]}'
+            + "\n",
+        ]
+    )
+
+    items = events[1]["items"]
+    assert items[0]["content"] == r"density \(p(\mathbf{x}) = \sum_k \pi_k\)"
+    assert items[1]["content"] == r"\gamma = \frac{a}{b} \, \text{where } x"
+
+
+def test_latex_line_break_followed_by_space_is_kept():
+    events = run_stream(
+        [
+            r'{"title": "Matrix", "items": [{"type": "equation", '
+            r'"content": "\\begin{pmatrix} 1 & 0 \\\\ 0 & 1 \\end{pmatrix}"}]}' + "\n",
+        ]
+    )
+
+    assert events[0]["items"][0]["content"] == r"\begin{pmatrix} 1 & 0 \\ 0 & 1 \end{pmatrix}"

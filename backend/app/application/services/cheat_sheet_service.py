@@ -24,6 +24,7 @@ from app.schemas import (
 )
 from app.domain.utils.cleaner import (
     clean_raw_text,
+    collapse_overescaped_latex,
     escape_latex_backslashes,
     extract_json_objects,
     repair_json_string,
@@ -510,7 +511,8 @@ class CheatSheetService:
                     logger.warning("Dropped unparseable JSON object from LLM: %.200s", text)
                     continue
                 if isinstance(obj, dict):
-                    out.extend(_handle_object(obj))
+                    # 再修复多转义了一层的 LaTeX（解码后仍是 \\theta）
+                    out.extend(_handle_object(collapse_overescaped_latex(obj)))
             return out
 
         try:
