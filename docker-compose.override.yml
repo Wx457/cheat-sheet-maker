@@ -1,10 +1,21 @@
-# Development overrides — hot reload + source mount.
-# This file is auto-merged by `docker compose up` (no -f flag).
-# Production deployments MUST use: docker compose -f docker-compose.yml ...
-version: '3.8'
+# Development overrides — auto-merged by `docker compose up` (no -f flag).
+# Production MUST NOT use this file: deploy-prod.sh passes -f docker-compose.yml -f docker-compose.prod.yml.
+#
+# Port mappings live here (not in the base file) so production never exposes Redis / Qdrant,
+# which have no password. Bound to 127.0.0.1 so they are not reachable from the LAN either.
 
 services:
+  redis:
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  qdrant:
+    ports:
+      - "127.0.0.1:6333:6333"
+
   backend:
     command: uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+    ports:
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app

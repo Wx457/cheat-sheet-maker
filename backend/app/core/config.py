@@ -25,6 +25,8 @@ class Settings:
     # Qdrant vector store
     QDRANT_HOST: str = os.getenv("QDRANT_HOST", "localhost")
     QDRANT_PORT: int = int(os.getenv("QDRANT_PORT", "6333"))
+    # 生产（L-2）：与 Qdrant 容器的 QDRANT__SERVICE__API_KEY 相同；空 = 不带 key（本地开发）
+    QDRANT_API_KEY: str = os.getenv("QDRANT_API_KEY", "")
 
     # Supabase Database
     SUPABASE_URL: str = os.getenv("SUPABASE_URL", "")
@@ -42,6 +44,10 @@ class Settings:
         p.strip()
         for p in os.getenv("CLERK_AUTHORIZED_PARTIES", "http://localhost:3000").split(",")
         if p.strip()
+    ]
+    # CORS 允许的来源（L-2），逗号分隔；不设置时沿用 CLERK_AUTHORIZED_PARTIES（同一组：webapp + 扩展）
+    CORS_ALLOWED_ORIGINS: list[str] = [
+        p.strip() for p in os.getenv("CORS_ALLOWED_ORIGINS", "").split(",") if p.strip()
     ]
     # 允许调用 POST /api/rag/clear（清空所有用户向量数据）的 Clerk user id，逗号分隔；为空则禁用
     ADMIN_USER_IDS: list[str] = [
@@ -73,6 +79,10 @@ class Settings:
     USAGE_REGENERATE_PER_DAY: int = int(os.getenv("USAGE_REGENERATE_PER_DAY", "10"))
     USAGE_OUTLINE_PER_DAY: int = int(os.getenv("USAGE_OUTLINE_PER_DAY", "20"))
     USAGE_MAX_COURSES: int = int(os.getenv("USAGE_MAX_COURSES", "10"))  # 自建课程，不含默认课程
+
+    def cors_origins(self) -> list[str]:
+        """CORS_ALLOWED_ORIGINS > CLERK_AUTHORIZED_PARTIES。鉴权靠 Bearer token，这里只是收紧来源。"""
+        return list(self.CORS_ALLOWED_ORIGINS or self.CLERK_AUTHORIZED_PARTIES)
 
 
 # 创建全局配置实例

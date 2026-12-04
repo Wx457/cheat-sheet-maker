@@ -1,0 +1,9 @@
+# Caddy reverse proxy for the backend (L-2). Automatic HTTPS via Let's Encrypt for {$API_DOMAIN}.
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy backend:8000 {
+		# SSE (/api/generate/stream, /api/generate/regenerate): push each event immediately
+		flush_interval -1
+	}
+}

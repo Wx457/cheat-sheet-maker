@@ -1,0 +1,41 @@
+# Production overrides (L-2). Used only by deploy-prod.sh:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Values come from the repo-root .env (compose variable substitution; see .env.example):
+#   API_DOMAIN      public hostname of the backend, e.g. api.example.com (DNS A record → this host)
+#   QDRANT_API_KEY  shared secret between backend and Qdrant
+#
+# Only Caddy publishes ports (80 for the ACME challenge + redirect, 443 for HTTPS).
+
+services:
+  caddy:
+    image: caddy:2.10.2-alpine
+    container_name: cheat-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"   # HTTP/3
+    environment:
+      - API_DOMAIN=${API_DOMAIN:?set API_DOMAIN in the repo-root .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data       # certificates — keep across deploys to avoid Let's Encrypt rate limits
+      - caddy_config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app_network
+
+  backend:
+    environment:
+      - QDRANT_API_KEY=${QDRANT_API_KEY:?set QDRANT_API_KEY in the repo-root .env}
+
+  qdrant:
+    environment:
+      - QDRANT__SERVICE__API_KEY=${QDRANT_API_KEY:?set QDRANT_API_KEY in the repo-root .env}
+
+volumes:
+  caddy_data:
+  caddy_config:

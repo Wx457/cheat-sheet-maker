@@ -49,6 +49,19 @@ _COLLECTION = "cheat_sheet_chunks"
 _VECTOR_SIZE = 1536  # text-embedding-3-small output dimension
 
 
+def make_qdrant_client(timeout: Optional[int] = None) -> QdrantClient:
+    """统一创建 QdrantClient：生产带 API key（L-2）。
+
+    走 compose 内网的明文 HTTP（https=False）：Qdrant 端口不对外暴露，TLS 只在 Caddy 终止。
+    """
+    kwargs: dict = {"host": settings.QDRANT_HOST, "port": settings.QDRANT_PORT}
+    if settings.QDRANT_API_KEY:
+        kwargs.update(api_key=settings.QDRANT_API_KEY, https=False)
+    if timeout is not None:
+        kwargs["timeout"] = timeout
+    return QdrantClient(**kwargs)
+
+
 class QdrantVectorStore:
     """Infra: Qdrant vector store。
 
@@ -58,10 +71,7 @@ class QdrantVectorStore:
     """
 
     def __init__(self) -> None:
-        self.client = QdrantClient(
-            host=settings.QDRANT_HOST,
-            port=settings.QDRANT_PORT,
-        )
+        self.client = make_qdrant_client()
         self.embeddings = OpenAIClient()
         self.text_splitter = RecursiveCharacterTextSplitter(chunk_size=500, chunk_overlap=50)
         self._ensure_collection()

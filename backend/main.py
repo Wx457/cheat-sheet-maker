@@ -2,7 +2,6 @@ import asyncio
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from qdrant_client import QdrantClient
 
 from app.api import generate_router
 from app.api.rag import router as rag_router
@@ -11,13 +10,15 @@ from app.api.auth import router as auth_router
 from app.api.courses import router as courses_router
 from app.api.usage import router as usage_router
 from app.core.config import settings
+from app.infrastructure.rag.qdrant_store import make_qdrant_client
 
 app = FastAPI(title="Cheat Sheet Maker API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 允许所有来源，支持 Chrome 插件调用
-    allow_credentials=False,  # 当 allow_origins=["*"] 时，allow_credentials 必须为 False
+    # L-2：只允许 webapp 与插件的来源（见 settings.cors_origins）；鉴权用 Bearer，不需要 credentials
+    allow_origins=settings.cors_origins(),
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -39,7 +40,7 @@ async def health() -> dict:
     # Supabase 不在此检查：它是外部托管服务，挂掉只影响保存，且每 20s 的 healthcheck
     # 都去请求它没有必要。
     def _ping_qdrant() -> None:
-        client = QdrantClient(host=settings.QDRANT_HOST, port=settings.QDRANT_PORT, timeout=2)
+        client = make_qdrant_client(timeout=2)
         try:
             client.get_collections()
         finally:
