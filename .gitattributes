@@ -1,0 +1,2 @@
+# Shell scripts run on Linux servers: always LF, even when checked out on Windows (core.autocrlf=true)
+*.sh text eol=lf
