@@ -1,7 +1,7 @@
 // Service Worker for Chrome Extension — Side Panel open behavior + Clerk session (UPGRADE_PLAN 2-3-d)
 //
 // Bundled by esbuild into dist/background.js. clerk-config.js stays external and is loaded at runtime
-// from the extension root, so the publishable key never ends up in the bundle or in git.
+// from the extension root; it picks the dev or production Clerk instance by update_url (like config.js).
 
 import { createClerkClient } from '@clerk/chrome-extension/client'
 import { CLERK_PUBLISHABLE_KEY, CLERK_SYNC_HOST } from '/clerk-config.js'
