@@ -2,7 +2,8 @@
 -- Supabase schema（当前完整结构）。新建项目时在 SQL Editor 中执行一次。
 --
 -- 访问模型：所有表开启 RLS 且不写 policy —— anon / authenticated 一律拒绝，
--- 只有后端用 SUPABASE_SECRET_KEY（绕过 RLS）读写，因此后端每个查询都必须按 user_id 过滤。
+-- 只有后端用 SUPABASE_SECRET_KEY（service_role，绕过 RLS；文件末尾显式授权）读写，因此后端每个查询都必须按 user_id 过滤。
+-- SUPABASE_URL 只写 https://<ref>.supabase.co，不带 /rest/v1（否则 PGRST125）。
 -- 知识库 chunk 本体在 Qdrant（metadata.user_id + course_id），不在这里。
 -- ═══════════════════════════════════════════════════════════════════════════
 
@@ -101,3 +102,12 @@ alter table public.courses        enable row level security;
 alter table public.cheat_sheets   enable row level security;
 alter table public.ingest_batches enable row level security;
 alter table public.usage_events   enable row level security;
+
+-- ── 授权：只给 service_role（后端的 secret key）──────────────────────────────
+-- 新项目若关闭了「自动向 Data API 暴露新表」（2026 起的默认），public 下的表不会自动授权，
+-- 后端会报 42501 permission denied。anon / authenticated 刻意不授权（前端不直接访问数据库）。
+-- 对旧项目重复执行无副作用。
+grant usage on schema public to service_role;
+grant select, insert, update, delete on all tables in schema public to service_role;
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to service_role;
