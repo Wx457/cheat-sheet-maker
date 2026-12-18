@@ -16,21 +16,26 @@ load_dotenv()
 class GeminiClient:
     """Gemini 文本/JSON 生成客户端（google-genai SDK），封装模型配置与重试。"""
 
-    def __init__(self, model_name: str = "gemini-2.5-flash"):
+    def __init__(self, model_name: Optional[str] = None):
         api_key = os.getenv("GOOGLE_API_KEY")
         if not api_key:
             raise ValueError("GOOGLE_API_KEY not found in environment variables")
-        self.model_name = model_name
+        self.model_name = model_name or settings.GEMINI_MODEL
         # 重试由 run_with_exponential_backoff 统一负责，SDK 自身不重试；timeout 单位是毫秒
         self.client = genai.Client(
             api_key=api_key,
             http_options=types.HttpOptions(timeout=settings.LLM_REQUEST_TIMEOUT_SECONDS * 1000),
         )
 
+    def _thinking_config(self) -> Optional[types.ThinkingConfig]:
+        level = settings.GEMINI_THINKING_LEVEL
+        return types.ThinkingConfig(thinking_level=level) if level else None
+
     def _call(self, prompt: str, response_schema: Optional[object] = None):
         config = types.GenerateContentConfig(
             response_mime_type="application/json",
             response_schema=response_schema,  # 可传 Pydantic 模型；None 表示只要求合法 JSON
+            thinking_config=self._thinking_config(),
         )
 
         def _wrapped():
@@ -65,7 +70,9 @@ class GeminiClient:
         stream = self.client.models.generate_content_stream(
             model=self.model_name,
             contents=prompt,
-            config=types.GenerateContentConfig(response_mime_type="text/plain"),
+            config=types.GenerateContentConfig(
+                response_mime_type="text/plain", thinking_config=self._thinking_config()
+            ),
         )
         usage = None
         try:

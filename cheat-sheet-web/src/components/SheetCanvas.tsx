@@ -209,6 +209,10 @@ function Toolbar({ pageCount, targetPages, fontPt }: ToolbarProps) {
 
   return (
     <div className="no-print flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-300">
+      <span className="text-zinc-400 dark:text-zinc-500">
+        Click to edit · blank line = split into new item · clear to delete
+      </span>
+
       <div className="flex rounded-md border border-zinc-300 dark:border-zinc-600 overflow-hidden">
         {(Object.keys(FORMAT_PRESETS) as PresetId[]).map((id) => (
           <button
@@ -227,7 +231,7 @@ function Toolbar({ pageCount, targetPages, fontPt }: ToolbarProps) {
       </div>
 
       <label className="flex items-center gap-1.5">
-        字号
+        Font size
         <select
           className={selectCls}
           value={String(fontSize)}
@@ -237,7 +241,7 @@ function Toolbar({ pageCount, targetPages, fontPt }: ToolbarProps) {
           }}
         >
           <option value="auto">
-            {fontSize === 'auto' && fontPt !== null ? `自动 · ${fontPt}pt` : '自动'}
+            {fontSize === 'auto' && fontPt !== null ? `Auto · ${fontPt}pt` : 'Auto'}
           </option>
           {MANUAL_FONT_SIZES.map((pt) => (
             <option key={pt} value={pt}>{pt}pt</option>
@@ -246,8 +250,8 @@ function Toolbar({ pageCount, targetPages, fontPt }: ToolbarProps) {
       </label>
 
       <span className={overLimit ? 'font-semibold text-red-600 dark:text-red-400' : ''}>
-        {pageCount} 页{targetPages !== null && ` / 限 ${targetPages} 页`}
-        {overLimit && ' · 超出页数限制'}
+        {pageCount} {pageCount === 1 ? 'page' : 'pages'}{targetPages !== null && ` / limit ${targetPages}`}
+        {overLimit && ' · over page limit'}
       </span>
     </div>
   )
@@ -497,7 +501,7 @@ export default function SheetCanvas({ title, pageLimit }: SheetCanvasProps) {
                       </div>
                     </div>
                     <div className={['no-print sheet-page-label', overLimit ? 'text-red-500' : ''].join(' ')}>
-                      {pi + 1} / {pages.length}{overLimit && ' · 超出页数限制'}
+                      {pi + 1} / {pages.length}{overLimit && ' · over page limit'}
                     </div>
                   </div>
                 )

@@ -26,9 +26,9 @@ export interface FormatPreset {
 }
 
 export const FORMAT_PRESETS: Record<PresetId, FormatPreset> = {
-  'two-column':  { label: '双栏标准', orientation: 'portrait', columns: 2, baseFontPt: 9,  padMm: 10, colGapMm: 6 },
-  'dense':       { label: '密集小抄', orientation: 'portrait', columns: 3, baseFontPt: 7,  padMm: 7,  colGapMm: 4 },
-  'study-notes': { label: '笔记本',   orientation: 'portrait', columns: 1, baseFontPt: 11, padMm: 15, colGapMm: 0 },
+  'two-column':  { label: 'Two-column', orientation: 'portrait', columns: 2, baseFontPt: 9,  padMm: 10, colGapMm: 6 },
+  'dense':       { label: 'Dense',      orientation: 'portrait', columns: 3, baseFontPt: 7,  padMm: 7,  colGapMm: 4 },
+  'study-notes': { label: 'Notes',      orientation: 'portrait', columns: 1, baseFontPt: 11, padMm: 15, colGapMm: 0 },
 }
 
 export const DEFAULT_PRESET: PresetId = 'two-column'

@@ -134,6 +134,8 @@ interface CheatSheetState {
   updateSection: (id: string, patch: Partial<Pick<UISection, 'title' | 'items'>>) => void
   /** 更新某 section 内某条 item 的内容 */
   updateItem: (sectionId: string, itemIndex: number, patch: Partial<ContentItem>) => void
+  /** 编辑结束时整理 item：按空行拆成多条（同类型），内容为空则删除 */
+  settleItem: (sectionId: string, itemIndex: number) => void
   /** 删除一个 section */
   deleteSection: (id: string) => void
   /** 拖拽排序：交换 fromIndex 和 toIndex 位置 */
@@ -369,6 +371,22 @@ export const useCheatSheetStore = create<CheatSheetState>((set) => ({
           idx === itemIndex ? { ...item, ...patch } : item
         )
         return { ...s, items: newItems }
+      }),
+    })),
+
+  settleItem: (sectionId, itemIndex) =>
+    set((state) => ({
+      sections: state.sections.map((s) => {
+        if (s.id !== sectionId) return s
+        const item = s.items[itemIndex]
+        if (!item) return s
+        const parts = item.content.split(/\n[ \t]*\n/).map((p) => p.trim()).filter(Boolean)
+        if (parts.length === 1 && parts[0] === item.content) return s
+        const replacement = parts.map((content) => ({ ...item, content }))
+        return {
+          ...s,
+          items: [...s.items.slice(0, itemIndex), ...replacement, ...s.items.slice(itemIndex + 1)],
+        }
       }),
     })),
 

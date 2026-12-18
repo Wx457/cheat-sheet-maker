@@ -42,6 +42,9 @@ body {
 
 .sheet .katex { font-size: 1.05em; }
 .sheet .katex-display { margin: 0.15em 0; overflow: hidden; }
+/* KaTeX 默认让 display 公式 nowrap，超出栏宽的部分被裁掉；改为在 = + 等断点处折行
+   （单个不可断的块，如很宽的分式 / 矩阵，仍会被裁，需手动拆 item） */
+.sheet .katex-display > .katex { white-space: normal; }
 
 .sheet-title {
   display: flow-root;

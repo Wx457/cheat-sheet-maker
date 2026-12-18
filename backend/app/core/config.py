@@ -10,6 +10,11 @@ class Settings:
 
     # Google API 配置
     GOOGLE_API_KEY: str = os.getenv("GOOGLE_API_KEY", "")
+    # 生成用的 Gemini 模型；新建的 Google 项目已不能用 gemini-2.5-flash（404 "no longer available to new users"）
+    GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+    # Gemini 3+ 的思考强度：minimal / low / medium / high；空 = 不传（模型默认；2.5 不支持此参数）。
+    # 思考 token 按输出价计费，调低可明显省钱，但要先验证小抄质量
+    GEMINI_THINKING_LEVEL: str = os.getenv("GEMINI_THINKING_LEVEL", "").strip().upper()
 
     # Redis 配置
     # ========== [上线检查] localhost 作为默认值 - 生产环境应通过环境变量 REDIS_HOST 配置 ==========

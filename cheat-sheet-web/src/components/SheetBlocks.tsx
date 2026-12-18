@@ -176,6 +176,7 @@ interface ItemBlockProps {
 export function ItemBlock({ sectionId, itemIndex, item, interactive, measureKey }: ItemBlockProps) {
   const [isEditing, setIsEditing] = useState(false)
   const updateItem = useCheatSheetStore((s) => s.updateItem)
+  const settleItem = useCheatSheetStore((s) => s.settleItem)
 
   return (
     <div
@@ -188,7 +189,10 @@ export function ItemBlock({ sectionId, itemIndex, item, interactive, measureKey 
           value={item.content}
           placeholder="(empty)"
           onChange={(content) => updateItem(sectionId, itemIndex, { content })}
-          onDone={() => setIsEditing(false)}
+          onDone={() => {
+            setIsEditing(false)
+            settleItem(sectionId, itemIndex)
+          }}
         />
       ) : item.content ? (
         <MathContent content={item.content} isEquation={item.type === 'equation'} />
