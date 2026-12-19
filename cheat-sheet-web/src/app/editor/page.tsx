@@ -43,6 +43,7 @@ import { clearDraft, draftMatches, draftScopeFromSearch, readDraft, writeDraft }
 import { toLayoutRecord } from '@/lib/sheetLayout'
 import SheetCanvas from '@/components/SheetCanvas'
 import StreamingStatus from '@/components/StreamingStatus'
+import EditorHelp from '@/components/EditorHelp'
 import type {
   GenerateSheetRequest,
   AcademicLevel,
@@ -924,6 +925,8 @@ function EditorContent() {
         {/* 分页画布：小抄标题画在第 1 页；打印即屏幕所见（见 SheetCanvas / globals.css） */}
         <SheetCanvas title={metaTitle} pageLimit={effectivePageLimit} />
       </main>
+
+      <EditorHelp autoOpen={status === 'complete' && sections.length > 0} />
 
     </div>
   )

@@ -209,10 +209,6 @@ function Toolbar({ pageCount, targetPages, fontPt }: ToolbarProps) {
 
   return (
     <div className="no-print flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-300">
-      <span className="text-zinc-400 dark:text-zinc-500">
-        Click to edit · blank line = split into new item · clear to delete
-      </span>
-
       <div className="flex rounded-md border border-zinc-300 dark:border-zinc-600 overflow-hidden">
         {(Object.keys(FORMAT_PRESETS) as PresetId[]).map((id) => (
           <button
