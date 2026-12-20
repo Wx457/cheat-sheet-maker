@@ -72,7 +72,7 @@ class IngestionService:
             metadata: 可选完整元数据字典（用于上下文增强）
         """
         if not filename or not filename.lower().endswith(".pdf"):
-            raise ValueError("仅支持 PDF 文件格式")
+            raise ValueError("Only PDF files are supported.")
         result = await self.rag_service.ingest_pdf(
             file_content=file_content, filename=filename, user_id=user_id, metadata=metadata
         )

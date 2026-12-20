@@ -8,7 +8,6 @@
 course_id 不属于当前用户 → 404。未配置 Supabase 时没有课程概念，一律按用户全部数据处理。
 """
 
-import traceback
 from datetime import datetime
 from typing import Optional
 from uuid import UUID
@@ -23,6 +22,7 @@ from app.application.services.course_service import (
 )
 from app.application.services.ingestion_service import IngestionService
 from app.core.auth import CurrentUserId, require_admin
+from app.core.errors import internal_error
 from app.infrastructure.cache.redis_cache import get_cheat_sheet_cache
 from app.infrastructure.rag.qdrant_store import QuotaExceededError
 
@@ -30,7 +30,7 @@ router = APIRouter()
 
 
 def _course_not_found(course_id) -> HTTPException:
-    return HTTPException(status_code=404, detail=f"课程不存在: {course_id}")
+    return HTTPException(status_code=404, detail="Course not found.")
 
 
 def _course_metadata(course: Optional[dict]) -> dict:
@@ -117,8 +117,7 @@ async def get_chunk_count(
     except CourseNotFoundError:
         raise _course_not_found(course_id)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"获取 chunks 数量时发生错误: {str(e)}")
+        raise internal_error("count knowledge base chunks") from e
 
 
 @router.post("/ingest", response_model=IngestResponse)
@@ -155,8 +154,7 @@ async def ingest_text(
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e))
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"文本摄入时发生错误: {str(e)}")
+        raise internal_error("add the text to your knowledge base") from e
     finally:
         # 知识库可能已变化（含部分写入后失败）→ 该用户的生成结果缓存作废（Phase 5）
         await get_cheat_sheet_cache().invalidate_user(user_id)
@@ -188,8 +186,7 @@ async def search_context(
     except CourseNotFoundError:
         raise _course_not_found(payload.course_id)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"搜索时发生错误: {str(e)}")
+        raise internal_error("search your knowledge base") from e
 
 
 @router.post("/ingest/file", response_model=IngestResponse)
@@ -209,7 +206,7 @@ async def ingest_file(
 
         # 验证文件类型（可选，但建议添加）
         if not file.filename or not file.filename.lower().endswith(".pdf"):
-            raise HTTPException(status_code=400, detail="仅支持 PDF 文件格式")
+            raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
         course = await resolve_course(user_id, str(course_id) if course_id else None)
         ingestion = IngestionService.default()
@@ -235,8 +232,7 @@ async def ingest_file(
     except QuotaExceededError as e:
         raise HTTPException(status_code=429, detail=str(e))
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"文件摄入时发生错误: {str(e)}")
+        raise internal_error("add the file to your knowledge base") from e
     finally:
         await get_cheat_sheet_cache().invalidate_user(user_id)
 
@@ -262,8 +258,7 @@ async def delete_user_chunks(
     except CourseNotFoundError:
         raise _course_not_found(course_id)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"删除用户知识库时发生错误: {str(e)}")
+        raise internal_error("clear your knowledge base") from e
     finally:
         await get_cheat_sheet_cache().invalidate_user(user_id)
 
@@ -282,5 +277,4 @@ async def clear_vector_data() -> ClearResponse:
 
         return ClearResponse(status="success", deleted_count=deleted_count)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"清理向量数据时发生错误: {str(e)}")
+        raise internal_error("clear vector data") from e

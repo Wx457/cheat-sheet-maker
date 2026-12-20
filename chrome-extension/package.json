@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "esbuild src/background.js --bundle --format=esm --target=chrome120 --external:/clerk-config.js --outfile=dist/background.js",
-    "watch": "npm run build -- --watch"
+    "watch": "npm run build -- --watch",
+    "package:store": "node scripts/package-store.mjs"
   },
   "dependencies": {
     "@clerk/chrome-extension": "3.1.91"

@@ -11,12 +11,12 @@ secret key 绕过 RLS，归属校验由 SupabaseStore 按 user_id 过滤完成�
 """
 
 import asyncio
-import traceback
 from uuid import UUID
 
 from fastapi import APIRouter, Body, HTTPException
 
 from app.core.auth import CurrentUserId
+from app.core.errors import internal_error
 from app.infrastructure.db.supabase_store import SupabaseStore, get_supabase_store
 from app.schemas import CheatSheetCreateRequest, CheatSheetRecord, CheatSheetSaveRequest
 
@@ -28,7 +28,7 @@ def _require_store() -> SupabaseStore:
     if store is None:
         raise HTTPException(
             status_code=503,
-            detail="小抄持久化未配置（缺少 SUPABASE_URL / SUPABASE_SECRET_KEY）",
+            detail="Saving cheat sheets is not available right now.",
         )
     return store
 
@@ -44,7 +44,7 @@ async def create_cheat_sheet(
         if payload.course_id:
             course = await asyncio.to_thread(store.get_course, db_user_id, str(payload.course_id))
             if course is None:
-                raise HTTPException(status_code=404, detail=f"课程不存在: {payload.course_id}")
+                raise HTTPException(status_code=404, detail="Course not found.")
         else:
             course = await asyncio.to_thread(store.get_or_create_default_course, db_user_id)
         parent_id = str(payload.parent_sheet_id) if payload.parent_sheet_id else None
@@ -52,7 +52,7 @@ async def create_cheat_sheet(
             parent_id
             and await asyncio.to_thread(store.get_cheat_sheet, db_user_id, parent_id) is None
         ):
-            raise HTTPException(status_code=404, detail=f"父版本不存在: {parent_id}")
+            raise HTTPException(status_code=404, detail="The version this was based on no longer exists.")
         row = await asyncio.to_thread(
             store.create_cheat_sheet,
             db_user_id,
@@ -67,8 +67,7 @@ async def create_cheat_sheet(
     except HTTPException:
         raise
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"保存小抄时发生错误: {str(e)}")
+        raise internal_error("save the cheat sheet") from e
     return CheatSheetRecord(**row)
 
 
@@ -90,10 +89,9 @@ async def update_cheat_sheet(
             payload.layout.model_dump() if payload.layout else None,
         )
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"更新小抄时发生错误: {str(e)}")
+        raise internal_error("update the cheat sheet") from e
     if row is None:
-        raise HTTPException(status_code=404, detail=f"小抄不存在: {sheet_id}")
+        raise HTTPException(status_code=404, detail="Cheat sheet not found.")
     return CheatSheetRecord(**row)
 
 
@@ -107,8 +105,7 @@ async def get_cheat_sheet(
         db_user_id = await asyncio.to_thread(store.get_or_create_user_id, user_id)
         row = await asyncio.to_thread(store.get_cheat_sheet, db_user_id, str(sheet_id))
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"读取小抄时发生错误: {str(e)}")
+        raise internal_error("load the cheat sheet") from e
     if row is None:
-        raise HTTPException(status_code=404, detail=f"小抄不存在: {sheet_id}")
+        raise HTTPException(status_code=404, detail="Cheat sheet not found.")
     return CheatSheetRecord(**row)

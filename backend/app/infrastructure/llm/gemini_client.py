@@ -46,7 +46,7 @@ class GeminiClient:
             except Exception as exc:  # noqa: PERF203
                 if "timeout" in str(exc).lower() or "deadline" in str(exc).lower():
                     raise TimeoutError(
-                        f"请求超时（超过 {settings.LLM_REQUEST_TIMEOUT_SECONDS} 秒）"
+                        f"Request timed out (over {settings.LLM_REQUEST_TIMEOUT_SECONDS}s)"
                     ) from exc
                 raise
 

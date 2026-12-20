@@ -57,3 +57,28 @@ def test_qdrant_client_with_api_key_uses_plain_http_inside_compose():
     assert kwargs["api_key"] == "secret"
     assert kwargs["https"] is False
     assert kwargs["timeout"] == 2
+
+
+def test_500_hides_raw_error_from_client(monkeypatch, caplog):
+    """L-2：500 只返回通用提示，原始错误（可能含表名 / 错误码）只进服务器日志。"""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api import courses as courses_api
+    from conftest import bearer
+
+    class BrokenService:
+        async def list_courses(self, user_id):
+            raise RuntimeError("permission denied for table users (42501)")
+
+    monkeypatch.setattr(courses_api, "_require_service", lambda: BrokenService())
+    app = FastAPI()
+    app.include_router(courses_api.router)
+
+    with caplog.at_level("ERROR", logger="app.errors"):
+        res = TestClient(app).get("/api/courses", headers=bearer("user_a"))
+
+    assert res.status_code == 500
+    assert res.json()["detail"] == "Could not load courses. Please try again later."
+    assert "42501" not in res.text
+    assert "42501" in caplog.text

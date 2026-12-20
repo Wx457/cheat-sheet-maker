@@ -105,6 +105,8 @@ def test_gemini_client_uses_shared_retry_wrapper(monkeypatch):
         return func()
 
     monkeypatch.setattr(gemini_client, "run_with_exponential_backoff", fake_retry)
+    # 模型名来自 GEMINI_MODEL；固定下来，不受本地 .env 影响
+    monkeypatch.setattr(gemini_client.settings, "GEMINI_MODEL", "gemini-2.5-flash")
 
     client = gemini_client.GeminiClient()
     result = client.generate_text("hello world")

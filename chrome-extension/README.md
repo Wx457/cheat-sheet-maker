@@ -43,6 +43,8 @@ Chrome extension for Cheat Sheet Maker that enables knowledge base building thro
 4. Click "Load unpacked"
 5. Select the `chrome-extension` folder from this project
 
+**Chrome Web Store package**: `npm run package:store` → `cheat-sheet-maker-<version>.zip` (minified, without the `key` field, localhost or dev Clerk permissions). Bump `version` in `manifest.json` before each upload.
+
 ### Usage Guide
 
 #### Step 1: Build Your Knowledge Base

@@ -29,7 +29,10 @@ logger = logging.getLogger(__name__)
 
 
 def _unverified_claims(request: Request) -> dict:
-    """仅用于日志：不验签地解出 token 的 azp / iat / nbf / exp，帮助定位 401 原因。"""
+    """仅用于日志：不验签地解出 token 的 azp 与 iat / nbf / exp 相对时间，帮助定位 401 原因。
+
+    只记这几项（不含 sub / sid / email 等用户标识），生产日志里也可以保留。
+    """
     auth = request.headers.get("authorization", "")
     if not auth.lower().startswith("bearer "):
         return {"token": "missing"}
@@ -41,7 +44,6 @@ def _unverified_claims(request: Request) -> dict:
     now = int(time.time())
     return {
         "azp": claims.get("azp"),
-        "sid": str(claims.get("sid", ""))[-6:],
         "iat-now": (claims["iat"] - now) if "iat" in claims else None,
         "nbf-now": (claims["nbf"] - now) if "nbf" in claims else None,
         "exp-now": (claims["exp"] - now) if "exp" in claims else None,
@@ -53,7 +55,7 @@ async def get_current_user_id(request: Request) -> str:
     if not settings.CLERK_SECRET_KEY and not settings.CLERK_JWT_KEY:
         raise HTTPException(
             status_code=503,
-            detail="鉴权未配置（缺少 CLERK_SECRET_KEY）",
+            detail="Sign-in is not available right now.",
         )
 
     state = await authenticate_request_async(
@@ -77,7 +79,7 @@ async def get_current_user_id(request: Request) -> str:
         )
         raise HTTPException(
             status_code=401,
-            detail=f"未登录或登录已失效: {state.message or 'invalid session token'}",
+            detail="Not signed in, or your session has expired. Please sign in again.",
             headers={"WWW-Authenticate": "Bearer"},
         )
     return user_id
@@ -89,5 +91,5 @@ CurrentUserId = Annotated[str, Depends(get_current_user_id)]
 async def require_admin(user_id: CurrentUserId) -> str:
     """仅 ADMIN_USER_IDS 中的用户可调用（全局破坏性操作）。"""
     if user_id not in settings.ADMIN_USER_IDS:
-        raise HTTPException(status_code=403, detail="需要管理员权限")
+        raise HTTPException(status_code=403, detail="Admin access required.")
     return user_id

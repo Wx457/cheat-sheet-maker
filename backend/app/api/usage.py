@@ -35,7 +35,7 @@ def quota_exceeded_http(exc: UsageQuotaExceeded) -> HTTPException:
 
 def _unavailable() -> HTTPException:
     return HTTPException(
-        status_code=503, detail="用量统计未配置（缺少 SUPABASE_URL / SUPABASE_SECRET_KEY）"
+        status_code=503, detail="Usage information is not available right now."
     )
 
 

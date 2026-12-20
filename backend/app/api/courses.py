@@ -10,7 +10,6 @@
 不属于当前用户的课程一律 404。需要 Supabase；未配置时 503。
 """
 
-import traceback
 from uuid import UUID
 
 from fastapi import APIRouter, Body, HTTPException
@@ -19,6 +18,7 @@ from app.api.usage import quota_exceeded_http
 from app.application.services.course_service import CourseNotFoundError, CourseService
 from app.application.services.usage_service import UsageQuotaExceeded
 from app.core.auth import CurrentUserId
+from app.core.errors import internal_error
 from app.infrastructure.cache.redis_cache import get_cheat_sheet_cache
 from app.infrastructure.db.supabase_store import DuplicateCourseNameError
 from app.schemas import (
@@ -37,13 +37,13 @@ def _require_service() -> CourseService:
     if service is None:
         raise HTTPException(
             status_code=503,
-            detail="课程功能未配置（缺少 SUPABASE_URL / SUPABASE_SECRET_KEY）",
+            detail="Courses are not available right now.",
         )
     return service
 
 
 def _not_found(course_id: UUID) -> HTTPException:
-    return HTTPException(status_code=404, detail=f"课程不存在: {course_id}")
+    return HTTPException(status_code=404, detail="Course not found.")
 
 
 def _duplicate(name: str) -> HTTPException:
@@ -56,8 +56,7 @@ async def list_courses(user_id: CurrentUserId) -> list[CourseRecord]:
     try:
         rows = await service.list_courses(user_id)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"读取课程时发生错误: {str(e)}")
+        raise internal_error("load courses") from e
     return [CourseRecord(**row) for row in rows]
 
 
@@ -79,8 +78,7 @@ async def create_course(
     except UsageQuotaExceeded as e:
         raise quota_exceeded_http(e)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"创建课程时发生错误: {str(e)}")
+        raise internal_error("create the course") from e
     return CourseRecord(**row)
 
 
@@ -92,8 +90,7 @@ async def get_course(user_id: CurrentUserId, course_id: UUID) -> CourseDetail:
     except CourseNotFoundError:
         raise _not_found(course_id)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"读取课程时发生错误: {str(e)}")
+        raise internal_error("load courses") from e
     return CourseDetail(**detail)
 
 
@@ -114,8 +111,7 @@ async def update_course(
     except DuplicateCourseNameError:
         raise _duplicate(fields.get("name", ""))
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"更新课程时发生错误: {str(e)}")
+        raise internal_error("update the course") from e
     return CourseRecord(**row)
 
 
@@ -127,8 +123,7 @@ async def delete_course(user_id: CurrentUserId, course_id: UUID) -> CourseDelete
     except CourseNotFoundError:
         raise _not_found(course_id)
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"删除课程时发生错误: {str(e)}")
+        raise internal_error("delete the course") from e
     finally:
         # 知识库可能已变化（含部分删除后失败）→ 该用户的生成结果缓存作废（Phase 5）
         await get_cheat_sheet_cache().invalidate_user(user_id)

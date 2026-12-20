@@ -1,5 +1,4 @@
 import json
-import traceback
 from typing import Optional
 from uuid import UUID
 
@@ -12,6 +11,7 @@ from app.application.services.cheat_sheet_service import CheatSheetService
 from app.application.services.course_service import CourseNotFoundError, resolve_course_id
 from app.application.services.usage_service import UsageKind, UsageQuotaExceeded
 from app.core.auth import CurrentUserId
+from app.core.errors import internal_error
 from app.infrastructure.cache.redis_cache import get_cheat_sheet_cache, make_cache_key
 from app.infrastructure.llm.usage_meter import start_metering
 from app.schemas import (
@@ -31,7 +31,7 @@ async def _resolve_course(user_id: str, course_id: Optional[UUID]) -> Optional[s
     try:
         return await resolve_course_id(user_id, str(course_id) if course_id else None)
     except CourseNotFoundError:
-        raise HTTPException(status_code=404, detail=f"课程不存在: {course_id}")
+        raise HTTPException(status_code=404, detail="Course not found.")
 
 
 async def _check_quota(user_id: str, kind: UsageKind) -> None:
@@ -148,8 +148,7 @@ async def generate_outline(
         succeeded = True
         return result
     except Exception as e:
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"生成大纲时发生错误: {str(e)}")
+        raise internal_error("generate the outline") from e
     finally:
         await usage_service.record_usage(
             user_id,

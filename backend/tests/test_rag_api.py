@@ -24,7 +24,7 @@ def test_ingest_file_rejects_non_pdf_upload():
     )
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "仅支持 PDF 文件格式"
+    assert response.json()["detail"] == "Only PDF files are supported."
 
 
 def test_ingest_text_requires_login():
