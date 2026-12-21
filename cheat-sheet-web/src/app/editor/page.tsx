@@ -103,18 +103,19 @@ function CourseVersionBadge({ courseId, sheetId, version, reloadKey }: {
   version: number | null
   reloadKey: string
 }) {
-  const { getToken } = useAuth()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
   const [loaded, setLoaded] = useState<{ key: string; detail: CourseDetail } | null>(null)
   const requestKey = courseId ? `${courseId}|${reloadKey}` : null
 
   useEffect(() => {
-    if (!courseId || !requestKey) return
+    // 等 Clerk 就绪再请求：否则会话刚建立时没带 token，401 后不会重试，徽章一直不显示
+    if (!courseId || !requestKey || !isLoaded || !isSignedIn) return
     const controller = new AbortController()
     getCourse(courseId, getToken, controller.signal)
       .then((detail) => setLoaded({ key: requestKey, detail }))
       .catch(() => { /* 只是导航信息，失败时不显示 */ })
     return () => controller.abort()
-  }, [courseId, requestKey, getToken])
+  }, [courseId, requestKey, getToken, isLoaded, isSignedIn])
 
   const detail = loaded && loaded.key === requestKey ? loaded.detail : null
   if (!courseId || !detail) return null

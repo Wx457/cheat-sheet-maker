@@ -10,7 +10,7 @@
  * 用查询参数而非动态路由 /courses/[id]：与编辑器一致，客户端组件 + useSearchParams（需 Suspense）。
  */
 
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { UserButton, useAuth } from '@clerk/nextjs'
@@ -140,17 +140,32 @@ function QuotaChip({ quota }: { quota: UsageQuota }) {
   )
 }
 
+/**
+ * 只让最后一次发起的请求更新状态：latest() 开始一次请求并返回 isLatest()。
+ * 防止较早发出的请求（例如会话刚建立、还没拿到 token 时的 401）晚到后覆盖新结果。
+ */
+function useLatestRequest() {
+  const seq = useRef(0)
+  return useCallback(() => {
+    const id = ++seq.current
+    return () => id === seq.current
+  }, [])
+}
+
+// 请求都等 Clerk 加载完且已登录后再发：会话刚建立时 getToken() 可能还是 null，发出去就是 401
+
 function UsageBar() {
-  const { getToken } = useAuth()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
   const [usage, setUsage] = useState<UsageSummary | null>(null)
 
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return
     const controller = new AbortController()
     getUsage(getToken, controller.signal)
       .then(setUsage)
       .catch(() => { /* 用量只是附加信息：失败时静默不显示 */ })
     return () => controller.abort()
-  }, [getToken])
+  }, [getToken, isLoaded, isSignedIn])
 
   if (!usage) return null
   return (
@@ -168,21 +183,24 @@ function UsageBar() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function CourseList() {
-  const { getToken } = useAuth()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
   const [courses, setCourses] = useState<Course[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const latest = useLatestRequest()
 
   const load = useCallback((signal?: AbortSignal) => {
+    const isLatest = latest()
     listCourses(getToken, signal)
-      .then((rows) => { setCourses(rows); setError(null) })
-      .catch((err) => { if (!signal?.aborted) setError(errorMessage(err)) })
-  }, [getToken])
+      .then((rows) => { if (isLatest()) { setCourses(rows); setError(null) } })
+      .catch((err) => { if (!signal?.aborted && isLatest()) setError(errorMessage(err)) })
+  }, [getToken, latest])
 
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return
     const controller = new AbortController()
     load(controller.signal)
     return () => controller.abort()
-  }, [load])
+  }, [load, isLoaded, isSignedIn])
 
   return (
     <Shell>
@@ -227,7 +245,8 @@ function CourseList() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function CourseView({ courseId }: { courseId: string }) {
-  const { getToken } = useAuth()
+  const { getToken, isLoaded, isSignedIn } = useAuth()
+  const latest = useLatestRequest()
   const router = useRouter()
   const [detail, setDetail] = useState<CourseDetail | null>(null)
   const [error, setError] = useState<{ message: string; notFound: boolean } | null>(null)
@@ -241,20 +260,22 @@ function CourseView({ courseId }: { courseId: string }) {
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
   const load = useCallback((signal?: AbortSignal) => {
+    const isLatest = latest()
     getCourse(courseId, getToken, signal)
-      .then((d) => { setDetail(d); setError(null) })
+      .then((d) => { if (isLatest()) { setDetail(d); setError(null) } })
       .catch((err) => {
-        if (signal?.aborted) return
+        if (signal?.aborted || !isLatest()) return
         const notFound = err instanceof ApiError && (err.status === 404 || err.status === 422)
         setError({ message: notFound ? 'This course does not exist.' : errorMessage(err), notFound })
       })
-  }, [courseId, getToken])
+  }, [courseId, getToken, latest])
 
   useEffect(() => {
+    if (!isLoaded || !isSignedIn) return
     const controller = new AbortController()
     load(controller.signal)
     return () => controller.abort()
-  }, [load])
+  }, [load, isLoaded, isSignedIn])
 
   const versionById = new Map(detail?.sheets.map((s) => [s.id, s.version]) ?? [])
 
