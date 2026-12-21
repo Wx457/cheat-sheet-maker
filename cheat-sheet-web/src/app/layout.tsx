@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Cheat Sheet Maker",
-  description: "AI-powered cheat sheet generator with streaming and drag-and-drop editing",
+  description: "Turn ChatGPT conversations, web pages and PDFs into exam-ready cheat sheets.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

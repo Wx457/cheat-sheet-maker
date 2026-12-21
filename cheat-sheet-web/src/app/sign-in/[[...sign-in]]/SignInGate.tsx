@@ -11,7 +11,8 @@ export default function SignInGate() {
   const { user } = useUser()
 
   if (!isLoaded) return null
-  if (!isSignedIn) return <SignIn />
+  // 直接打开 /sign-in（没有 redirect_url）时登录后去课程列表，而不是 "/" 落地页
+  if (!isSignedIn) return <SignIn fallbackRedirectUrl="/courses" />
 
   const email = user?.primaryEmailAddress?.emailAddress
   return (

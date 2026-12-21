@@ -10,6 +10,18 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* 品牌色：主色 = 插件的蓝绿（popup.html），副色 = 粉；用法 bg-brand / text-accent 等 */
+  --color-brand: #0ABAB5;
+  --color-brand-dark: #089E99;
+  --color-accent: #EA69C1;
+}
+
+/* 落地页：主色 → 副色的渐变文字 */
+.text-brand-gradient {
+  background: linear-gradient(90deg, var(--color-brand), var(--color-accent));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
