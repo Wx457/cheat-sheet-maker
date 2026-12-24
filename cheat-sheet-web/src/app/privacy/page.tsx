@@ -13,6 +13,7 @@ const EFFECTIVE = 'December 12, 2026'
 export const metadata: Metadata = {
   title: `Privacy Policy · ${PRODUCT}`,
   description: `How ${PRODUCT} collects, uses and protects your data.`,
+  alternates: { canonical: '/privacy' },
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {

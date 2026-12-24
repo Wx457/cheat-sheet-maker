@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ClerkProvider } from "@clerk/nextjs";
 import { Geist, Geist_Mono } from "next/font/google";
 import React from "react";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 import "katex/dist/katex.min.css";
 
@@ -16,6 +17,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "Cheat Sheet Maker",
   description: "Turn ChatGPT conversations, web pages and PDFs into exam-ready cheat sheets.",
 };

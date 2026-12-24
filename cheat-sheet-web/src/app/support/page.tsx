@@ -10,6 +10,7 @@ import { CHROME_STORE_URL, CONTACT, EXTENSION, PRODUCT } from '@/lib/site'
 export const metadata: Metadata = {
   title: `Support · ${PRODUCT}`,
   description: `Help and answers to common questions about ${PRODUCT} and the ${EXTENSION} extension.`,
+  alternates: { canonical: '/support' },
 }
 
 function Mail() {

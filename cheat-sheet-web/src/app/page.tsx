@@ -14,6 +14,7 @@ export const metadata: Metadata = {
   description:
     'A Chrome extension and web editor that turns ChatGPT conversations, web pages and PDFs into formatted, ' +
     'print-ready cheat sheets with properly rendered formulas.',
+  alternates: { canonical: '/' },
 }
 
 const tex = (formula: string) => ({
