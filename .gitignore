@@ -50,3 +50,5 @@ CLAUDE.md
 
 .claude/
 .cursor/
+# Store promo art (local only)
+promo/

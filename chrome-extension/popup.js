@@ -138,6 +138,19 @@ async function linkAnonIfNeeded(user) {
   }
 }
 
+// 登出 / token 失效：不再显示上一个账号的课程和 chunk 计数（含本地缓存的 chunk_count）
+function clearSignedOutState() {
+  renderAuthBar(null)
+  courses = []
+  renderCourseSelect()
+  chunkCount = 0
+  userChunkTotal = 0
+  updateChunkCounter()
+  persistChunkCount()
+  autoSetHeaderCollapsed(false)
+  updateLaunchButton()
+}
+
 // popup 打开 / 回到可见 / service worker 推送 auth:changed 时调用。
 // 并发调用合并为一次；进行中又有新请求时，结束后再查一轮（期间登录态可能已经变了）
 let authRefreshPromise = null
@@ -159,8 +172,7 @@ function refreshAuthState() {
     }
     renderAuthBar(user)
     if (!user) {
-      courses = []   // 登出后不再显示上一个账号的课程
-      renderCourseSelect()
+      clearSignedOutState()
       return
     }
     await linkAnonIfNeeded(user)
@@ -630,7 +642,7 @@ async function syncChunkCountFromServer() {
       if (typeof total.chunks_count === 'number') userChunkTotal = total.chunks_count
     }
     if (res.status === 401) {
-      renderAuthBar(null)
+      clearSignedOutState()
     } else if (res.status === 404 && selectedCourseId) {
       // 课程已在 webapp 删除 → 重新加载课程列表（会改选最近使用的课程）
       selectedCourseId = null
@@ -649,7 +661,7 @@ async function syncChunkCountFromServer() {
       showNotice('Could not sync chunk count — showing local cache.', 'info', 4000)
     }
   } catch (err) {
-    if (err instanceof NotSignedInError) { renderAuthBar(null); return }
+    if (err instanceof NotSignedInError) { clearSignedOutState(); return }
     showNotice('Backend unreachable — showing local cache.', 'info', 4000)
   }
 }
