@@ -150,6 +150,11 @@ export async function updateCourse(
   }, getToken)
 }
 
+/** 删除单个版本（不可恢复）。由它重新生成的版本保留 */
+export async function deleteCheatSheet(id: string, getToken: TokenGetter): Promise<{ deleted: boolean }> {
+  return apiFetch(`/api/cheat-sheets/${encodeURIComponent(id)}`, { method: 'DELETE' }, getToken)
+}
+
 /** 删除课程：连同所有版本、知识库（不可恢复） */
 export async function deleteCourse(
   id: string,

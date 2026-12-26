@@ -13,7 +13,7 @@
   /* 品牌色：主色 = 插件的蓝绿（popup.html），副色 = 粉；用法 bg-brand / text-accent 等 */
   --color-brand: #0ABAB5;
   --color-brand-dark: #089E99;
-  --color-accent: #EA69C1;
+  --color-accent: #F163C2;
 }
 
 /* 落地页：主色 → 副色的渐变文字 */
@@ -34,7 +34,8 @@
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  /* 整站统一用 Geist（layout.tsx 加载；与小抄纸面同一字体） */
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
 /* ── 小抄纸页（Phase 7：所见即所得） ─────────────────────────────────────── */
@@ -97,8 +98,8 @@ body {
   font: inherit;
   line-height: inherit;
   color: inherit;
-  background: #eff6ff;
-  outline: 1px solid #60a5fa;
+  background: rgb(10 186 181 / 0.06);
+  outline: 1px solid #0ABAB5;
   outline-offset: 1px;
 }
 
@@ -163,7 +164,7 @@ body {
 
   /* 编辑提示：只用 outline / 背景，不占布局空间 */
   .sheet-interactive { cursor: text; border-radius: 2px; }
-  .sheet-interactive:hover { outline: 1px dashed #93c5fd; outline-offset: 1px; }
+  .sheet-interactive:hover { outline: 1px dashed rgb(10 186 181 / 0.6); outline-offset: 1px; }
   .sheet-dragging { opacity: 0.4; }
 
   /* 8-2 部分重新生成：选择模式 / 重写中。同样只用 outline / 背景，不改变测量高度 */
@@ -178,8 +179,9 @@ body {
   .sheet-regenerating { cursor: progress; border-radius: 2px; animation: sheet-regen-pulse 1.4s ease-in-out infinite; }
   .sheet-regenerating .sheet-interactive:hover { outline: none; }
   @keyframes sheet-regen-pulse {
-    0%, 100% { background: #fef3c7; }
-    50% { background: #fde68a; }
+    /* 重新生成中：品牌副色（粉）浅底呼吸 */
+    0%, 100% { background: #fdf2f8; }
+    50% { background: #fbcfe8; }
   }
 
   .sheet-drag-handle {
@@ -187,11 +189,11 @@ body {
     left: -14px;
     top: 0.15em;
     padding: 1px;
-    color: #a1a1aa;
+    color: #0ABAB5;  /* 拖动手柄 ⋮⋮：品牌蓝绿（帮助卡里同色） */
     cursor: grab;
     touch-action: none;
   }
-  .sheet-drag-handle:hover { color: #3f3f46; }
+  .sheet-drag-handle:hover { color: #089E99; }
   .sheet-drag-handle:active { cursor: grabbing; }
   .sheet-delete {
     position: absolute;
@@ -210,7 +212,7 @@ body {
     left: 0;
     right: 0;
     height: 2px;
-    background: #3b82f6;
+    background: #0ABAB5;
     border-radius: 1px;
   }
   .sheet-drop-before { top: -2px; }
@@ -264,4 +266,99 @@ body {
   .sheet-placeholder {
     visibility: hidden;
   }
+}
+
+/* ── 下拉菜单：品牌色高亮（取代系统默认的蓝色）──────────────────────────────
+   原生 <select> 的选项颜色由系统决定，CSS 改不了；Chrome 135+ 的可定制 select
+   （appearance: base-select）可以。不支持的浏览器退回原生下拉，功能不受影响。 */
+@supports (appearance: base-select) {
+  /* 可定制 select 默认把文字顶在上沿（固定高度时尤其明显），改成垂直居中 */
+  select {
+    appearance: base-select;
+    display: inline-flex;
+    align-items: center;
+  }
+  ::picker(select) {
+    appearance: base-select;
+  }
+  select::picker-icon {
+    color: #71717a;
+    font-size: 0.8em;
+  }
+  ::picker(select) {
+    margin-top: 4px;
+    padding: 4px;
+    border: 1px solid #d4d4d8;
+    border-radius: 8px;
+    background: #fff;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  }
+  option {
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 0.75rem;
+  }
+  option::checkmark {
+    display: none;
+  }
+  option:hover,
+  option:focus-visible {
+    background: rgb(10 186 181 / 0.12);
+    color: #0ABAB5;
+    outline: none;
+  }
+  option:checked {
+    background: #0ABAB5;
+    color: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    ::picker(select) {
+      border-color: #3f3f46;
+      background: #18181b;
+      color: #e4e4e7;
+    }
+  }
+}
+
+/* ── 登录后页面的顶栏：蓝绿、粉两团柔光在中间靠拢交融（与商店宣传图同一语言）──────
+   两端淡出：左右两端的品牌名 / 彩色按钮不被底色压低对比度。
+   蓝绿在左、粉在右，中心分别在 40% / 60%，横向半径各约顶栏宽度的 1/3（百分比，随窗口 / 缩放自适应） */
+.brand-glow {
+  --glow-base: rgb(255 255 255 / 0.9);
+  background:
+    radial-gradient(34% 260% at 40% 50%, rgb(10 186 181 / 0.34), rgb(10 186 181 / 0.10) 55%, transparent 100%),
+    radial-gradient(34% 260% at 60% 50%, rgb(241 99 194 / 0.32), rgb(241 99 194 / 0.09) 55%, transparent 100%),
+    var(--glow-base);
+}
+@media (prefers-color-scheme: dark) {
+  .brand-glow { --glow-base: rgb(24 24 27 / 0.9); }
+}
+
+/* 顶栏一行与 Regenerate 面板共用的横向渐变（粉 → 蓝绿，与 .brand-glow 的方向相反），叠在柔光上；
+   两处用同一个类，保证效果对齐 */
+.brand-sweep {
+  background-image: linear-gradient(to right, rgb(241 99 194 / 0.10), rgb(10 186 181 / 0.10));
+}
+
+/* 品牌名悬停高光：文字本身是品牌蓝绿，悬停时一道品牌粉高光从左扫到右一次（不循环）。
+   用 background-clip: text 把渐变裁进文字；不支持时退回纯色文字。减少动态效果的系统设置下不播放 */
+@supports ((-webkit-background-clip: text) or (background-clip: text)) {
+  .brand-shine {
+    background-image: linear-gradient(110deg, #0ABAB5 0%, #0ABAB5 38%, #F163C2 50%, #0ABAB5 62%, #0ABAB5 100%);
+    background-size: 250% 100%;
+    background-position: 100% 0;
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .brand-shine:hover {
+    animation: brand-shine 0.9s ease-out;
+  }
+}
+@keyframes brand-shine {
+  from { background-position: 100% 0; }
+  to { background-position: 0% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand-shine:hover { animation: none; }
 }

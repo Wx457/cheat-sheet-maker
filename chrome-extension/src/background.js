@@ -86,8 +86,8 @@ async function getSession() {
 //
 // side panel 一直开着时不会触发 visibilitychange（切换浏览器标签不影响侧栏可见性），所以不能只靠
 // panel 自己在打开时查询。Clerk 在 webapp 域名上写的 `__client_uat`（dev 实例还有带后缀的
-// `__client_uat_<suffix>`）只在登录 / 登出时变化（登出时值为 0），而 `__session` 每 ~60s 刷新一次，
-// 太吵。所以只监听前者：变化时丢掉缓存的 client，再广播 auth:changed，panel 收到后重新查询。
+// `__client_uat_<suffix>`）登出时值为 0，而 `__session` 每 ~60s 刷新一次，太吵。所以只监听前者：
+// 登录态切换时丢掉缓存的 client，再广播 auth:changed，panel 收到后重新查询。
 // 同一次登录会连续触发「删除旧值 + 写入新值」等多个事件，防抖合并成一次。
 const SYNC_HOST_DOMAIN = new URL(CLERK_SYNC_HOST).hostname
 let authChangedTimer = null
@@ -100,8 +100,20 @@ function isSyncHostAuthCookie(cookie) {
   return matches && cookie.name.startsWith('__client_uat')
 }
 
-chrome.cookies.onChanged.addListener(({ cookie }) => {
+// Clerk 会定时重写 __client_uat（dev 下约每 5 秒一次），即使登录态没变也触发 onChanged，
+// 侧栏就会每 5 秒重新拉一遍课程 / chunk 数 / 套餐。所以只在「已登录 ↔ 未登录」真的切换时才广播：
+// 值为 0 或 cookie 被删除 = 未登录，其他值 = 已登录。换账号必经登出（值变 0），同样能捕获。
+// 覆盖写入时 Chrome 先发一个 removed 事件（cause 'overwrite' / 'expired_overwrite'），忽略它，只看写入后的新值。
+const clientUatSignedIn = new Map()   // cookie 名 + 域名 → 上次看到的是否已登录（service worker 重启后清空，首个事件会广播一次）
+
+chrome.cookies.onChanged.addListener(({ cookie, removed, cause }) => {
   if (!isSyncHostAuthCookie(cookie)) return
+  // 覆盖写入的删除事件：cause 是 'overwrite' 或 'expired_overwrite'（实测 Clerk 的重写是后者）
+  if (removed && cause.endsWith('overwrite')) return
+  const key = `${cookie.name}@${cookie.domain}`
+  const signedIn = !removed && cookie.value !== '0' && cookie.value !== ''
+  if (clientUatSignedIn.get(key) === signedIn) return
+  clientUatSignedIn.set(key, signedIn)
   clearTimeout(authChangedTimer)
   authChangedTimer = setTimeout(() => {
     clerkPromise = null

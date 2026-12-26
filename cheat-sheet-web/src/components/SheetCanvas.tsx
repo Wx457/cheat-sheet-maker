@@ -32,7 +32,8 @@ import {
 } from '@dnd-kit/core'
 
 import { useCheatSheetStore } from '@/stores/cheatSheetStore'
-import { ItemBlock, SectionTitleBlock, SheetEditContext } from '@/components/SheetBlocks'
+import { selectBox } from '@/lib/ui'
+import { ItemBlock, SectionTitleBlock, SheetEditContext, SheetTitleBlock } from '@/components/SheetBlocks'
 import {
   FONT_STEP_PT,
   FORMAT_PRESETS,
@@ -204,21 +205,24 @@ function Toolbar({ pageCount, targetPages, fontPt }: ToolbarProps) {
   const setFontSize = useCheatSheetStore((s) => s.setFontSize)
 
   const overLimit = targetPages !== null && pageCount > targetPages
-  const selectCls =
-    'text-xs rounded-md border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 px-2 py-1 outline-none'
+  const selectCls = selectBox
 
   return (
     <div className="no-print flex flex-wrap items-center gap-3 text-xs text-zinc-600 dark:text-zinc-300">
-      <div className="flex rounded-md border border-zinc-300 dark:border-zinc-600 overflow-hidden">
+      {/* 预设：分段按钮，与顶栏按钮同高；当前项用品牌色。
+          底色放在外框上、按钮本身透明：当前项的 10% 蓝绿叠在外框底色上（与版本列表的行一样），
+          深色模式下也看得见（按钮自己带底色时，半透明底会替换掉它、透出黑色页面） */}
+      <div className="flex h-8 rounded-lg border border-zinc-300 bg-white dark:border-zinc-600 dark:bg-zinc-900 overflow-hidden">
         {(Object.keys(FORMAT_PRESETS) as PresetId[]).map((id) => (
           <button
             key={id}
             onClick={() => setPresetId(id)}
+            aria-pressed={id === presetId}
             className={[
-              'px-3 py-1 transition-colors',
+              'px-3 font-medium transition-colors',
               id === presetId
-                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                : 'bg-white dark:bg-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-700',
+                ? 'bg-brand/10 text-brand'
+                : 'hover:text-brand',
             ].join(' ')}
           >
             {FORMAT_PRESETS[id].label}
@@ -468,7 +472,7 @@ export default function SheetCanvas({ title, pageLimit }: SheetCanvasProps) {
                 return (
                   <div key={pi} className="sheet-page-wrap print-block">
                     <div className={['sheet-page', overLimit ? 'sheet-page-over' : ''].join(' ')}>
-                      {pi === 0 && title && <div className="sheet-title">{title}</div>}
+                      {pi === 0 && title && <SheetTitleBlock title={title} />}
                       <div className="sheet-columns">
                         {page.columns.map((col, ci) => (
                           <div key={ci} className="sheet-column">
@@ -506,7 +510,7 @@ export default function SheetCanvas({ title, pageLimit }: SheetCanvasProps) {
 
             <DragOverlay>
               {activeSection && (
-                <div className="pointer-events-none rounded-md bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-100 shadow-lg ring-1 ring-blue-400">
+                <div className="pointer-events-none rounded-md bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-zinc-800 dark:text-zinc-100 shadow-lg ring-1 ring-brand">
                   {activeSection.title || 'Section'}
                 </div>
               )}

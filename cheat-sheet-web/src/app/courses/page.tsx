@@ -13,8 +13,12 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { UserButton, useAuth } from '@clerk/nextjs'
-import { ApiError, deleteCourse, getCourse, getUsage, listCourses, updateCourse } from '@/lib/api'
+import { UserButton, useAuth, useUser } from '@clerk/nextjs'
+import { ApiError, deleteCheatSheet, deleteCourse, getCourse, listCourses, updateCourse } from '@/lib/api'
+import { useUsage } from '@/lib/useUsage'
+import PlanBadge from '@/components/PlanBadge'
+import { btnDanger, btnDangerQuiet, btnPrimary, btnSecondary } from '@/lib/ui'
+import BrandLink from '@/components/BrandLink'
 import type { AcademicLevel, Course, CourseArchetype, CourseDetail, UsageQuota, UsageSummary } from '@/types'
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -55,12 +59,11 @@ function errorMessage(err: unknown): string {
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-col min-h-screen bg-zinc-50 dark:bg-zinc-950">
-      <header className="sticky top-0 z-20 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800">
-        <div className="flex items-center gap-3 px-5 py-3">
-          <Link href="/courses" className="font-semibold text-zinc-900 dark:text-zinc-50 select-none">
-            📄 Cheat Sheet Maker
-          </Link>
+      <header className="brand-glow sticky top-0 z-20 backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800">
+        <div className="brand-sweep flex h-14 items-center gap-3 px-5">
+          <BrandLink />
           <span className="flex-1" />
+          <PlanBadge />
           <UserButton />
         </div>
       </header>
@@ -72,7 +75,7 @@ function Shell({ children }: { children: React.ReactNode }) {
 function Spinner() {
   return (
     <div className="flex justify-center py-16">
-      <div className="h-5 w-5 rounded-full border-2 border-zinc-300 border-t-zinc-600 animate-spin" />
+      <div className="h-5 w-5 rounded-full border-2 border-zinc-300 border-t-brand animate-spin" />
     </div>
   )
 }
@@ -90,7 +93,7 @@ function ErrorBox({ message, onRetry }: { message: string; onRetry?: () => void 
 
 function Badge({ children }: { children: React.ReactNode }) {
   return (
-    <span className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+    <span className="rounded-full bg-zinc-100 dark:bg-zinc-800 px-2 py-0.5 text-xs text-zinc-600 dark:text-zinc-400">
       {children}
     </span>
   )
@@ -132,7 +135,7 @@ function QuotaChip({ quota }: { quota: UsageQuota }) {
   return (
     <span title={title}
       className={`rounded-full px-2.5 py-1 text-xs tabular-nums ${full
-        ? 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+        ? 'bg-accent/15 text-accent'
         : 'bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400'}`}>
       {QUOTA_LABEL[quota.kind]} {used}{quota.limit !== null ? ` / ${quota.limit}` : ''}
       {QUOTA_SUFFIX[quota.kind] && ` ${QUOTA_SUFFIX[quota.kind]}`}
@@ -154,25 +157,9 @@ function useLatestRequest() {
 
 // 请求都等 Clerk 加载完且已登录后再发：会话刚建立时 getToken() 可能还是 null，发出去就是 401
 
-function UsageBar() {
-  const { getToken, isLoaded, isSignedIn } = useAuth()
-  const [usage, setUsage] = useState<UsageSummary | null>(null)
-
-  useEffect(() => {
-    if (!isLoaded || !isSignedIn) return
-    const controller = new AbortController()
-    getUsage(getToken, controller.signal)
-      .then(setUsage)
-      .catch(() => { /* 用量只是附加信息：失败时静默不显示 */ })
-    return () => controller.abort()
-  }, [getToken, isLoaded, isSignedIn])
-
-  if (!usage) return null
+function UsageBar({ usage }: { usage: UsageSummary }) {
   return (
     <div className="mb-6 flex flex-wrap items-center gap-1.5">
-      <span className="text-xs text-zinc-500 dark:text-zinc-400 mr-1">
-        {usage.exempt ? 'Usage (no limits)' : `Usage · ${usage.plan} plan`}
-      </span>
       {usage.quotas.map((q) => <QuotaChip key={q.kind} quota={q} />)}
     </div>
   )
@@ -182,11 +169,21 @@ function UsageBar() {
 // 课程列表
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** 课程页标题：「名’s courses」→ 没有名用姓 → 都没有就「You-Know-Who’s courses」；用户信息没加载完时显示 My courses */
+function coursesHeading(user: ReturnType<typeof useUser>['user'], userLoaded: boolean): string {
+  if (!userLoaded || !user) return 'My courses'
+  const name = user.firstName?.trim() || user.lastName?.trim()
+  if (!name) return 'You-Know-Who’s courses'
+  return /s$/i.test(name) ? `${name}’ courses` : `${name}’s courses`
+}
+
 function CourseList() {
   const { getToken, isLoaded, isSignedIn } = useAuth()
+  const { user, isLoaded: userLoaded } = useUser()
   const [courses, setCourses] = useState<Course[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const latest = useLatestRequest()
+  const usage = useUsage()
 
   const load = useCallback((signal?: AbortSignal) => {
     const isLatest = latest()
@@ -204,12 +201,12 @@ function CourseList() {
 
   return (
     <Shell>
-      <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">Your courses</h1>
+      <h1 className="truncate text-xl font-semibold text-zinc-900 dark:text-zinc-50">{coursesHeading(user, userLoaded)}</h1>
       <p className="mt-1 mb-4 text-sm text-zinc-500 dark:text-zinc-400">
         Every generation is saved as a new version in its course. Create courses and generate
         cheat sheets from the Chrome extension.
       </p>
-      <UsageBar />
+      {usage && <UsageBar usage={usage} />}
 
       {error && <ErrorBox message={`Could not load courses: ${error}`} onRetry={() => load()} />}
       {!error && courses === null && <Spinner />}
@@ -217,12 +214,13 @@ function CourseList() {
       {courses && (
         <ul className="grid gap-3 sm:grid-cols-2">
           {courses.map((course) => (
-            <li key={course.id}>
+            /* 不透明底色放在 li 上、卡片本身透明：悬停的 10% 蓝绿叠在底色上，深色模式也看得见 */
+            <li key={course.id} className="rounded-xl bg-white dark:bg-zinc-900">
               <Link href={`/courses?id=${encodeURIComponent(course.id)}`}
-                className="block h-full rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 hover:border-zinc-400 dark:hover:border-zinc-600 transition-colors">
+                className="block h-full rounded-xl border border-zinc-200 dark:border-zinc-800 px-4 py-3 transition-colors hover:border-brand/50 hover:bg-brand/10">
                 <div className="flex items-baseline gap-2">
-                  <span className="font-medium text-zinc-900 dark:text-zinc-50 truncate">{course.name}</span>
-                  {course.is_default && <span className="text-[11px] text-zinc-400">default</span>}
+                  <span className="text-sm font-semibold text-brand truncate">{course.name}</span>
+                  {course.is_default && <span className="text-xs text-zinc-400">default</span>}
                 </div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   <CourseBadges course={course} />
@@ -259,6 +257,11 @@ function CourseView({ courseId }: { courseId: string }) {
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
 
+  // 删除单个版本：行内确认（同一时间只确认一个）
+  const [confirmingSheetId, setConfirmingSheetId] = useState<string | null>(null)
+  const [deletingSheet, setDeletingSheet] = useState(false)
+  const [sheetDeleteError, setSheetDeleteError] = useState<string | null>(null)
+
   const load = useCallback((signal?: AbortSignal) => {
     const isLatest = latest()
     getCourse(courseId, getToken, signal)
@@ -278,6 +281,10 @@ function CourseView({ courseId }: { courseId: string }) {
   }, [load, isLoaded, isSignedIn])
 
   const versionById = new Map(detail?.sheets.map((s) => [s.id, s.version]) ?? [])
+  // 最新版本（版本号最大）：标题用品牌蓝绿（颜色本身就表示 latest，不另加标签）
+  const latestSheetId = detail?.sheets.reduce<{ id: string; version: number } | null>(
+    (best, s) => (!best || s.version > best.version ? { id: s.id, version: s.version } : best), null,
+  )?.id ?? null
 
   async function submitRename(e: React.FormEvent) {
     e.preventDefault()
@@ -296,6 +303,26 @@ function CourseView({ courseId }: { courseId: string }) {
     }
   }
 
+  async function confirmDeleteSheet(sheetId: string) {
+    if (!detail) return
+    setDeletingSheet(true)
+    setSheetDeleteError(null)
+    try {
+      await deleteCheatSheet(sheetId, getToken)
+      setDetail({
+        ...detail,
+        sheets: detail.sheets
+          .filter((s) => s.id !== sheetId)
+          .map((s) => (s.parent_sheet_id === sheetId ? { ...s, parent_sheet_id: null } : s)),
+      })
+      setConfirmingSheetId(null)
+    } catch (err) {
+      setSheetDeleteError(errorMessage(err))
+    } finally {
+      setDeletingSheet(false)
+    }
+  }
+
   async function confirmDelete() {
     setDeleting(true)
     setDeleteError(null)
@@ -310,8 +337,12 @@ function CourseView({ courseId }: { courseId: string }) {
 
   return (
     <Shell>
-      <Link href="/courses" className="text-sm text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100">
-        ← All courses
+      {/* 返回 My courses：圆形图标按钮（返回类导航，悬停粉字粉边，不加底色） */}
+      <Link href="/courses" aria-label="Back to My courses" title="My courses"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-zinc-300 bg-white text-zinc-600 transition-colors hover:border-accent hover:text-accent dark:border-zinc-600 dark:bg-zinc-900 dark:text-zinc-300">
+        <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.25" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" />
+        </svg>
       </Link>
 
       {error && (
@@ -331,18 +362,12 @@ function CourseView({ courseId }: { courseId: string }) {
                   <input autoFocus value={nameDraft} maxLength={100}
                     onChange={(e) => setNameDraft(e.target.value)}
                     onKeyDown={(e) => { if (e.key === 'Escape') setRenaming(false) }}
-                    className="flex-1 min-w-0 rounded border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-lg font-semibold text-zinc-900 dark:text-zinc-50 outline-none focus:ring-1 focus:ring-blue-400" />
-                  <button type="submit" className="text-xs px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 font-medium">Save</button>
-                  <button type="button" onClick={() => setRenaming(false)} className="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300">Cancel</button>
+                    className="flex-1 min-w-0 rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 px-2 py-1 text-xl font-semibold text-zinc-900 dark:text-zinc-50 outline-none focus:border-brand" />
+                  <button type="submit" className={btnPrimary}>Save</button>
+                  <button type="button" onClick={() => setRenaming(false)} className={btnSecondary}>Cancel</button>
                 </form>
               ) : (
-                <div className="flex items-baseline gap-2">
-                  <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 truncate">{detail.course.name}</h1>
-                  <button onClick={() => { setNameDraft(detail.course.name); setRenaming(true); setRenameError(null) }}
-                    className="text-xs text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-100 underline underline-offset-2">
-                    Rename
-                  </button>
-                </div>
+                <h1 className="text-xl font-semibold text-brand truncate">{detail.course.name}</h1>
               )}
               {renameError && <p className="mt-1 text-xs text-red-600">{renameError}</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
@@ -350,10 +375,17 @@ function CourseView({ courseId }: { courseId: string }) {
                 {detail.course.is_default && <Badge>Default course</Badge>}
               </div>
             </div>
-            <button onClick={() => { setConfirmingDelete(true); setDeleteError(null) }}
-              className="shrink-0 text-xs px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-800 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30">
-              Delete course
-            </button>
+            {!renaming && (
+              <div className="flex shrink-0 items-center gap-2">
+                <button onClick={() => { setNameDraft(detail.course.name); setRenaming(true); setRenameError(null) }}
+                  className={btnSecondary}>
+                  Rename
+                </button>
+                <button onClick={() => { setConfirmingDelete(true); setDeleteError(null) }} className={btnDangerQuiet}>
+                  Delete course
+                </button>
+              </div>
+            )}
           </div>
 
           {confirmingDelete && (
@@ -365,12 +397,10 @@ function CourseView({ courseId }: { courseId: string }) {
               </p>
               {deleteError && <p className="mt-2 text-xs">{deleteError}</p>}
               <div className="mt-3 flex gap-2">
-                <button onClick={confirmDelete} disabled={deleting}
-                  className="text-xs px-3 py-1.5 rounded-lg bg-red-600 text-white font-medium disabled:opacity-50">
+                <button onClick={confirmDelete} disabled={deleting} className={btnDanger}>
                   {deleting ? 'Deleting…' : 'Delete permanently'}
                 </button>
-                <button onClick={() => setConfirmingDelete(false)} disabled={deleting}
-                  className="text-xs px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-700">
+                <button onClick={() => setConfirmingDelete(false)} disabled={deleting} className={btnSecondary}>
                   Cancel
                 </button>
               </div>
@@ -378,7 +408,7 @@ function CourseView({ courseId }: { courseId: string }) {
           )}
 
           {/* 版本列表 */}
-          <h2 className="mt-8 mb-3 text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+          <h2 className="mt-8 mb-3 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
             Versions ({detail.sheets.length})
           </h2>
           {detail.sheets.length === 0 ? (
@@ -389,13 +419,34 @@ function CourseView({ courseId }: { courseId: string }) {
             <ul className="divide-y divide-zinc-200 dark:divide-zinc-800 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900">
               {detail.sheets.map((sheet) => {
                 const parentVersion = sheet.parent_sheet_id ? versionById.get(sheet.parent_sheet_id) : undefined
+                if (confirmingSheetId === sheet.id) {
+                  return (
+                    <li key={sheet.id} className="flex flex-wrap items-center gap-3 bg-red-50 px-4 py-3 text-sm text-red-800 dark:bg-red-950/30 dark:text-red-300">
+                      <span className="flex-1 min-w-0">
+                        Delete <strong>v{sheet.version}</strong>? This cannot be undone.
+                        {sheetDeleteError && <span className="block text-xs">{sheetDeleteError}</span>}
+                      </span>
+                      <button onClick={() => confirmDeleteSheet(sheet.id)} disabled={deletingSheet} className={btnDanger}>
+                        {deletingSheet ? 'Deleting…' : 'Delete'}
+                      </button>
+                      <button onClick={() => setConfirmingSheetId(null)} disabled={deletingSheet} className={btnSecondary}>
+                        Cancel
+                      </button>
+                    </li>
+                  )
+                }
                 return (
-                  <li key={sheet.id}>
+                  <li key={sheet.id} className="group flex items-center transition-colors hover:bg-brand/10">
                     <Link href={`/editor?sheetId=${encodeURIComponent(sheet.id)}`}
-                      className="flex items-center gap-3 px-4 py-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors">
+                      className="flex flex-1 min-w-0 items-center gap-3 px-4 py-3">
                       <span className="w-10 shrink-0 text-sm font-mono text-zinc-500">v{sheet.version}</span>
                       <span className="flex-1 min-w-0">
-                        <span className="block truncate text-sm text-zinc-900 dark:text-zinc-50">
+                        <span className={[
+                          'block truncate text-sm',
+                          sheet.id === latestSheetId
+                            ? 'font-semibold text-brand'
+                            : 'text-zinc-900 dark:text-zinc-50',
+                        ].join(' ')}>
                           {sheet.title || 'Untitled cheat sheet'}
                         </span>
                         <span className="block text-xs text-zinc-500 dark:text-zinc-400">
@@ -404,8 +455,17 @@ function CourseView({ courseId }: { courseId: string }) {
                           {sheet.updated_at !== sheet.created_at && ` · edited ${formatDate(sheet.updated_at)}`}
                         </span>
                       </span>
-                      <span className="text-zinc-400 text-sm">→</span>
                     </Link>
+                    <button
+                      onClick={() => { setConfirmingSheetId(sheet.id); setSheetDeleteError(null) }}
+                      aria-label={`Delete v${sheet.version}`}
+                      title={`Delete v${sheet.version}`}
+                      className="mr-3 shrink-0 rounded-md p-2 text-zinc-400 opacity-60 transition hover:text-red-600 group-hover:opacity-100 focus-visible:opacity-100 dark:hover:text-red-400">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none"
+                        stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" />
+                      </svg>
+                    </button>
                   </li>
                 )
               })}

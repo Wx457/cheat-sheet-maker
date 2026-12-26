@@ -373,6 +373,18 @@ class SupabaseStore:
         )
         return rows[0] if rows else None
 
+    def delete_cheat_sheet(self, user_id: str, sheet_id: str) -> bool:
+        """删除一个版本。由它重新生成出来的子版本保留，parent_sheet_id 由外键置空。返回是否删到了。"""
+        rows = (
+            self.client.table("cheat_sheets")
+            .delete()
+            .eq("id", sheet_id)
+            .eq("user_id", user_id)
+            .execute()
+            .data
+        )
+        return bool(rows)
+
     def get_cheat_sheet(self, user_id: str, sheet_id: str) -> Optional[Dict[str, Any]]:
         """sheet 不存在或不属于该用户时返回 None。"""
         rows = (

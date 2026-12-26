@@ -178,6 +178,16 @@ class FakeSupabase:
             row["layout"] = layout
         return row
 
+    def delete_cheat_sheet(self, user_id, sheet_id):
+        row = self.sheets.get(sheet_id)
+        if row is None or row["user_id"] != user_id:
+            return False
+        del self.sheets[sheet_id]
+        for child in self.sheets.values():  # 外键 on delete set null
+            if child["parent_sheet_id"] == sheet_id:
+                child["parent_sheet_id"] = None
+        return True
+
     def get_cheat_sheet(self, user_id, sheet_id):
         row = self.sheets.get(sheet_id)
         if row is None or row["user_id"] != user_id:

@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 }
 
 function Mail() {
-  return <a href={`mailto:${CONTACT}`} className="font-medium text-brand-dark underline underline-offset-2 dark:text-brand">{CONTACT}</a>
+  return <a href={`mailto:${CONTACT}`} className="font-medium text-brand underline underline-offset-2">{CONTACT}</a>
 }
 
 function Faq({ q, children }: { q: string; children: React.ReactNode }) {
@@ -35,8 +35,8 @@ export default function SupportPage() {
       <div aria-hidden className="h-1 bg-gradient-to-r from-brand to-accent" />
       <main className="flex-1 px-4 py-12">
         <div className="mx-auto max-w-2xl">
-          <Link href="/" className="text-sm text-zinc-500 hover:text-brand-dark dark:hover:text-brand">← {PRODUCT}</Link>
-          <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-brand-dark dark:text-brand">Help center</p>
+          <Link href="/" className="text-sm text-zinc-500 hover:text-brand">← {PRODUCT}</Link>
+          <p className="mt-6 text-xs font-semibold uppercase tracking-[0.18em] text-brand">Help center</p>
           <h1 className="mt-2 text-3xl font-bold text-zinc-900 dark:text-zinc-100">
             How can we <span className="text-brand-gradient">help?</span>
           </h1>
@@ -47,7 +47,7 @@ export default function SupportPage() {
 
           <h2 className="mt-10 text-lg font-semibold text-zinc-900 dark:text-zinc-100">Getting started</h2>
           <ol className="mt-3 list-decimal space-y-1.5 pl-5 text-[15px] leading-7 text-zinc-600 dark:text-zinc-400 marker:font-bold marker:text-brand">
-            <li>Install the <a href={CHROME_STORE_URL} className="font-medium text-brand-dark underline underline-offset-2 dark:text-brand">{EXTENSION}</a> extension and pin it to your toolbar.</li>
+            <li>Install the <a href={CHROME_STORE_URL} className="font-medium text-brand underline underline-offset-2">{EXTENSION}</a> extension and pin it to your toolbar.</li>
             <li>Click the icon to open the side panel and sign in with Google or email.</li>
             <li>Create a course, then add material: click Scan on a ChatGPT conversation or any text page, paste text, or upload a PDF.</li>
             <li>Generate an outline, pick your topics and page limit, and generate.</li>
@@ -83,7 +83,7 @@ export default function SupportPage() {
               <p>
                 The free plan has a monthly limit on full cheat sheet generations, daily limits on outlines and
                 section regenerations, and a cap on courses and knowledge base size. Your current usage is shown at
-                the top of <Link href="/courses" className="font-medium text-brand-dark underline underline-offset-2 dark:text-brand">My courses</Link>.
+                the top of <Link href="/courses" className="font-medium text-brand underline underline-offset-2">My courses</Link>.
                 Monthly limits reset on the 1st and daily limits at midnight, both in UTC.
               </p>
             </Faq>
@@ -106,7 +106,7 @@ export default function SupportPage() {
               <p>
                 Deleting a course on My courses removes its cheat sheets, versions and knowledge base. To delete your
                 whole account, email <Mail /> from the address you signed in with and we&rsquo;ll delete it within 30
-                days. See the <Link href="/privacy" className="font-medium text-brand-dark underline underline-offset-2 dark:text-brand">privacy policy</Link> for details.
+                days. See the <Link href="/privacy" className="font-medium text-brand underline underline-offset-2">privacy policy</Link> for details.
               </p>
             </Faq>
           </div>

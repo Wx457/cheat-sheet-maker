@@ -9,10 +9,10 @@ export default function SiteFooter() {
         {/* 不用 new Date()：cacheComponents 预渲染时读当前时间会报错 */}
         <span>© 2026 {PRODUCT}</span>
         <nav className="flex flex-wrap gap-5">
-          <Link href="/support" className="hover:text-brand-dark dark:hover:text-brand">Support</Link>
-          <Link href="/privacy" className="hover:text-brand-dark dark:hover:text-brand">Privacy</Link>
-          <a href={CHROME_STORE_URL} className="hover:text-brand-dark dark:hover:text-brand">Chrome Web Store</a>
-          <a href={`mailto:${CONTACT}`} className="hover:text-brand-dark dark:hover:text-brand">{CONTACT}</a>
+          <Link href="/support" className="hover:text-brand">Support</Link>
+          <Link href="/privacy" className="hover:text-brand">Privacy</Link>
+          <a href={CHROME_STORE_URL} className="hover:text-brand">Chrome Web Store</a>
+          <a href={`mailto:${CONTACT}`} className="hover:text-brand">{CONTACT}</a>
         </nav>
       </div>
     </footer>

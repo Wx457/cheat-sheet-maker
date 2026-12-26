@@ -56,15 +56,15 @@ const FEATURES = [
   { title: 'What you see is what you print', body: 'The editor shows real pages, so the PDF matches exactly.' },
 ]
 
-// 品牌色：brand = 插件蓝绿 #0ABAB5（主），accent = 粉 #EA69C1（副），见 globals.css @theme
+// 品牌色：brand = 插件蓝绿 #0ABAB5（主），accent = 粉 #F163C2（副），见 globals.css @theme
 // 蓝绿底上用深色字（白字对比度不够）
 const primaryBtn =
-  'rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-zinc-950 shadow-sm shadow-brand/30 hover:bg-brand-dark transition-colors'
+  'rounded-lg bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-brand/30 hover:bg-brand-dark transition-colors'
 const secondaryBtn =
-  'rounded-lg border border-zinc-300 dark:border-zinc-700 px-5 py-2.5 text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:border-brand hover:text-brand-dark dark:hover:text-brand transition-colors'
+  'rounded-lg border border-zinc-300 dark:border-zinc-700 px-5 py-2.5 text-sm font-medium text-zinc-700 dark:text-zinc-200 hover:border-brand hover:text-brand transition-colors'
 
 function Eyebrow({ children }: { children: React.ReactNode }) {
-  return <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-dark dark:text-brand">{children}</p>
+  return <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand">{children}</p>
 }
 
 function SheetPreview() {
@@ -79,7 +79,7 @@ function SheetPreview() {
       >
         <div className="mb-3 flex items-baseline justify-between">
           <span className="text-base font-bold">Calculus II · Midterm</span>
-          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-[#B8348F]">1 page</span>
+          <span className="rounded-full bg-accent/15 px-2 py-0.5 text-[10px] font-semibold text-accent">1 page</span>
         </div>
         <div className="grid gap-x-5 gap-y-3 sm:grid-cols-2">
           {PREVIEW.map((section) => (
@@ -108,14 +108,14 @@ export default function LandingPage() {
       <header className="px-4 py-4">
         <div className="mx-auto flex max-w-5xl items-center justify-between">
           <Link href="/" className="flex items-center gap-2 font-semibold text-zinc-900 dark:text-zinc-100">
-            <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-md bg-brand text-xs font-bold text-zinc-950">
+            <span aria-hidden className="flex h-6 w-6 items-center justify-center rounded-md bg-brand text-xs font-bold text-white">
               Σ
             </span>
             {PRODUCT}
           </Link>
           <nav className="flex items-center gap-5 text-sm text-zinc-600 dark:text-zinc-300">
-            <Link href="/support" className="hover:text-brand-dark dark:hover:text-brand">Support</Link>
-            <LandingAuthLink className="hover:text-brand-dark dark:hover:text-brand" />
+            <Link href="/support" className="hover:text-brand">Support</Link>
+            <LandingAuthLink className="hover:text-brand" />
           </nav>
         </div>
       </header>
@@ -125,7 +125,7 @@ export default function LandingPage() {
         <section className="px-4 pb-20 pt-10 sm:pt-16">
           <div className="mx-auto grid max-w-5xl items-center gap-14 lg:grid-cols-2">
             <div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-xs font-medium text-brand-dark dark:text-brand">
+              <span className="inline-flex items-center gap-2 rounded-full border border-brand/40 bg-brand/10 px-3 py-1 text-xs font-medium text-brand">
                 <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />
                 Built for math, science &amp; engineering
               </span>
@@ -162,7 +162,7 @@ export default function LandingPage() {
                   {i < STEPS.length - 1 && (
                     <div aria-hidden className="absolute left-11 right-0 top-4 hidden h-px bg-gradient-to-r from-brand/60 to-accent/40 lg:block" />
                   )}
-                  <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-bold text-zinc-950 ring-4 ring-brand/20">
+                  <div className="relative flex h-8 w-8 items-center justify-center rounded-full bg-brand text-sm font-bold text-white ring-4 ring-brand/20">
                     {i + 1}
                   </div>
                   <h3 className="mt-4 font-semibold text-zinc-900 dark:text-zinc-100">{step.title}</h3>
@@ -203,7 +203,7 @@ export default function LandingPage() {
               <p className="mx-auto mt-3 max-w-xl text-zinc-600 dark:text-zinc-400">
                 The extension only reads a page when you click Scan. Your material is used only to make your cheat
                 sheets and is never sold.{' '}
-                <Link href="/privacy" className="font-medium text-brand-dark underline underline-offset-2 dark:text-brand">
+                <Link href="/privacy" className="font-medium text-brand underline underline-offset-2">
                   Privacy policy
                 </Link>
               </p>

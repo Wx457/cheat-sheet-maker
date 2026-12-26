@@ -12,44 +12,46 @@ const STATUS_CONFIG: Record<
 > = {
   idle: {
     label: 'Ready',
-    color: 'text-zinc-400',
+    color: 'text-zinc-500 dark:text-zinc-400',
     icon: <span className="inline-block w-2 h-2 rounded-full bg-zinc-400" />,
   },
   loading: {
     label: 'Loading…',
-    color: 'text-zinc-500',
+    color: 'text-zinc-500 dark:text-zinc-400',
     icon: (
       <span className="inline-block w-2 h-2 rounded-full bg-zinc-400 animate-pulse" />
     ),
   },
   connecting: {
     label: 'Connecting…',
-    color: 'text-yellow-500',
+    // 品牌副色（粉）：浅底上用深一档的粉保证对比度，见 globals.css @theme
+    color: 'text-accent',
     icon: (
-      <span className="inline-block w-2 h-2 rounded-full bg-yellow-400 animate-pulse" />
+      <span className="inline-block w-2 h-2 rounded-full bg-accent animate-pulse" />
     ),
   },
   streaming: {
     label: 'Generating…',
-    color: 'text-blue-500',
+    // 品牌主色（蓝绿）
+    color: 'text-brand',
     icon: (
-      <span className="inline-block w-2 h-2 rounded-full bg-blue-500 animate-ping" />
+      <span className="inline-block w-2 h-2 rounded-full bg-brand animate-ping" />
     ),
   },
   regenerating: {
     label: 'Regenerating…',
-    color: 'text-amber-600',
+    color: 'text-accent',
     icon: (
-      <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-ping" />
+      <span className="inline-block w-2 h-2 rounded-full bg-accent animate-ping" />
     ),
   },
   complete: {
     label: 'Done',
-    color: 'text-green-500',
+    color: 'text-brand',
     icon: (
       // Simple checkmark SVG
       <svg
-        className="w-3 h-3 text-green-500"
+        className="w-3 h-3 text-brand"
         fill="none"
         strokeWidth={2.5}
         stroke="currentColor"
@@ -93,30 +95,31 @@ export default function StreamingStatus() {
   const cfg = STATUS_CONFIG[status]
 
   return (
-    <div className="flex items-center gap-3 px-4 py-2 rounded-lg bg-zinc-50 border border-zinc-200 dark:bg-zinc-900 dark:border-zinc-700 text-sm select-none">
+    // 纯状态文字：与 Saved 同级的小字，不做成按钮 / 卡片样式（顶栏规则见 lib/ui.ts）
+    <div className="flex shrink-0 items-center gap-1.5 text-xs font-medium select-none">
       {/* 状态指示点 */}
-      <span className="flex items-center justify-center w-4 h-4">{cfg.icon}</span>
+      <span className="flex items-center justify-center w-3 h-3">{cfg.icon}</span>
 
       {/* 状态文字 */}
       <span className={`font-medium ${cfg.color}`}>{cfg.label}</span>
 
       {/* streaming 时：显示已生成 section 数 */}
       {status === 'streaming' && sections.length > 0 && (
-        <span className="text-zinc-400">
+        <span className="text-zinc-500 dark:text-zinc-400">
           {sections.length} section{sections.length > 1 ? 's' : ''} received
         </span>
       )}
 
       {/* 8-2 重新生成中：还剩几个 section 没收到 */}
       {status === 'regenerating' && (
-        <span className="text-zinc-400">
+        <span className="text-zinc-500 dark:text-zinc-400">
           {regeneratingCount} section{regeneratingCount !== 1 ? 's' : ''} left
         </span>
       )}
 
       {/* complete 时：显示总 section 数 */}
       {status === 'complete' && (
-        <span className="text-zinc-400">
+        <span className="text-zinc-500 dark:text-zinc-400">
           {sections.length} section{sections.length !== 1 ? 's' : ''}
         </span>
       )}

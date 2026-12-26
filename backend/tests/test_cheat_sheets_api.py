@@ -200,3 +200,35 @@ def test_layout_font_size_is_validated(monkeypatch):
     client = create_client(monkeypatch, FakeSupabase())
     response = create(client, layout={"preset_id": "dense", "font_size": 99})
     assert response.status_code == 422
+
+
+def test_delete_version_is_scoped_to_owner(monkeypatch):
+    store = FakeSupabase()
+    client = create_client(monkeypatch, store)
+    sheet_id = create(client, user="user_a").json()["id"]
+
+    assert client.delete(f"/api/cheat-sheets/{sheet_id}", headers=bearer("user_b")).status_code == 404
+    assert sheet_id in store.sheets
+
+    response = client.delete(f"/api/cheat-sheets/{sheet_id}", headers=bearer("user_a"))
+    assert response.status_code == 200
+    assert response.json() == {"deleted": True}
+    assert sheet_id not in store.sheets
+    assert client.get(f"/api/cheat-sheets/{sheet_id}", headers=bearer("user_a")).status_code == 404
+
+
+def test_delete_parent_keeps_regenerated_child(monkeypatch):
+    store = FakeSupabase()
+    client = create_client(monkeypatch, store)
+    parent_id = create(client, generation_params={"n": 1}).json()["id"]
+    child_id = create(
+        client, title="Linear Algebra v2", parent_sheet_id=parent_id, origin="regenerate"
+    ).json()["id"]
+
+    assert client.delete(f"/api/cheat-sheets/{parent_id}", headers=bearer("anon-1")).status_code == 200
+    assert store.sheets[child_id]["parent_sheet_id"] is None
+
+
+def test_delete_unknown_version_is_404(monkeypatch):
+    client = create_client(monkeypatch, FakeSupabase())
+    assert client.delete(f"/api/cheat-sheets/{MISSING_ID}", headers=bearer("anon-1")).status_code == 404

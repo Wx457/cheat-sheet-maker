@@ -3,6 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <style>
+    /* 圆角与 webapp 同一套四档：卡片 / 面板 / 对话框 12px，按钮 / 输入框 / 提示条 / 列表行 / 内嵌面板 8px，
+       菜单里的选项 6px，圆点 / 单选 / 转圈 50%。新增元素按这四档取，不要另起数值。 */
     /* ── Global ───────────────────────────────────────────────────────────── */
     body {
       width: 100%;
@@ -49,12 +51,19 @@
       width: 100%;
       padding: 8px;
       border: 1px solid #dadce0;
-      border-radius: 4px;
+      border-radius: 8px;
       box-sizing: border-box;
       font-family: inherit;
       font-size: 13px;
     }
     textarea { resize: none; }
+
+    /* "Choose a course"：课程框闪两下 10% 蓝绿底色，提示用户在这里选课程（popup.js flashCourseSelect） */
+    @keyframes course-flash {
+      0%, 50%, 100% { background-color: #fff; }
+      25%, 75%      { background-color: rgba(10, 186, 181, 0.10); }
+    }
+    select.flash { animation: course-flash 1.2s ease-in-out; }
 
     input[type="text"]:focus, textarea:focus, select:focus {
       border-color: #0ABAB5;
@@ -125,7 +134,7 @@
     .tab-content button {
       width: 100%; padding: 10px;
       margin-top: 12px; border: none;
-      border-radius: 4px; cursor: pointer;
+      border-radius: 8px; cursor: pointer;
       font-weight: 600;
       background-color: rgba(10, 186, 181, 0.3);
       color: white;
@@ -138,7 +147,7 @@
     .file-input-wrapper { position: relative; display: inline-block; width: 100%; }
     .file-input-wrapper input[type="file"] {
       width: 100%; padding: 8px;
-      border: 1px solid #dadce0; border-radius: 4px;
+      border: 1px solid #dadce0; border-radius: 8px;
       box-sizing: border-box; font-size: 13px;
     }
 
@@ -169,19 +178,33 @@
       gap: 4px;
     }
 
-    .reset-btn {
-      padding: 6px 10px; border: none; border-radius: 6px;
-      background-color: #ef4444; color: white;
-      font-weight: 600; cursor: pointer; font-size: 12px;
+    /* 按钮与 webapp lib/ui.ts 同一套：32px 高、8px 圆角、12px 字 */
+    .reset-btn {   /* 危险操作：红色描边，悬停实心填满 + 白字（侧栏常驻白底，描边变色不够醒目） */
+      height: 32px; padding: 0 12px; border: 1px solid #fca5a5; border-radius: 8px;
+      background-color: #fff; color: #dc2626;
+      font-weight: 600; cursor: pointer; font-size: 12px; transition: background-color 0.15s, color 0.15s, border-color 0.15s;
     }
-    .reset-btn:hover { background-color: #dc2626; }
+    .reset-btn:hover { background-color: #dc2626; border-color: #dc2626; color: #fff; }
+    .back-btn {    /* 返回类导航：悬停品牌粉实心 + 白字 */
+      height: 32px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 8px;
+      background-color: #fff; color: #334155;
+      font-weight: 600; cursor: pointer; font-size: 12px; transition: background-color 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .back-btn:hover { background-color: #F163C2; border-color: #F163C2; color: #fff; }
+
+    /* 说明文字：灰色小字；重点句用品牌蓝绿 */
+    .hint { font-size: 12px; color: #6b7280; margin-bottom: 8px; line-height: 1.4; }
+    .hint strong { color: #0ABAB5; }
+    .hint-tip { display: block; margin-top: 4px; }
 
     .counter-bar { font-size: 12px; color: #0f172a; min-height: 1.2em; }
+    .ingest-target { font-size: 12px; color: #475569; margin: 0 0 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ingest-target strong { color: #0f172a; }
 
     /* ── Launch button ────────────────────────────────────────────────────── */
     .launch-btn {
       padding: 10px 16px; border: none;
-      border-radius: 999px; cursor: pointer;
+      border-radius: 8px; cursor: pointer;
       font-weight: 600; font-size: 13px;
       background-color: #0ABAB5;
       color: white;
@@ -190,7 +213,7 @@
     }
     .launch-btn:hover { background-color: #089e99; }
     .launch-btn:disabled { background-color: #dadce0; color: #9ca3af; cursor: not-allowed; }
-    .launch-btn.launched { background-color: #16a34a; }
+    .launch-btn.launched { background-color: #089e99; }
 
     /* ── Outline view ─────────────────────────────────────────────────────── */
     .outline-loading {
@@ -207,13 +230,25 @@
     .topic-row {
       display: flex; align-items: center; gap: 8px;
       padding: 8px 10px; border: 1px solid #e5e7eb;
-      border-radius: 6px; background: #f9fafb;
+      border-radius: 8px; background: #f9fafb;
     }
     .topic-row.editing { background: #fff; border-color: #0ABAB5; }
+    /* 复选框自绘：蓝绿底 + 白色对勾（原生 accent-color 会按亮度自动配深色对勾） */
     .topic-check {
-      width: 15px; height: 15px; cursor: pointer;
-      flex-shrink: 0; accent-color: #0ABAB5;
+      appearance: none; -webkit-appearance: none; margin: 0;
+      width: 15px; height: 15px; cursor: pointer; flex-shrink: 0;
+      border: 1.5px solid #9ca3af; border-radius: 4px; background: #fff;
+      display: inline-grid; place-content: center;
+      transition: background-color 0.15s, border-color 0.15s;
     }
+    .topic-check::after {
+      content: ''; width: 4px; height: 8px; margin-top: -2px;
+      border: solid #fff; border-width: 0 2px 2px 0;
+      transform: rotate(45deg) scale(0); transition: transform 0.1s;
+    }
+    .topic-check:checked { background: #0ABAB5; border-color: #0ABAB5; }
+    .topic-check:checked::after { transform: rotate(45deg) scale(1); }
+    .topic-check:focus-visible { outline: 2px solid rgba(10, 186, 181, 0.4); outline-offset: 1px; }
     .topic-title-text {
       flex: 1; font-size: 13px; color: #1f2937;
       cursor: pointer; user-select: none;
@@ -230,11 +265,11 @@
     .add-topic-row { display: flex; gap: 6px; margin-top: 10px; }
     .add-topic-input {
       flex: 1; padding: 7px 8px; border: 1px solid #dadce0;
-      border-radius: 4px; font-size: 13px; box-sizing: border-box;
+      border-radius: 8px; font-size: 13px; box-sizing: border-box;
     }
     .add-topic-input:focus { border-color: #0ABAB5; outline: none; }
     .add-topic-btn {
-      padding: 7px 12px; border: none; border-radius: 4px;
+      padding: 7px 12px; border: none; border-radius: 8px;
       background: #0ABAB5; color: white; font-size: 13px;
       cursor: pointer; white-space: nowrap;
     }
@@ -242,7 +277,7 @@
 
     /* ── Header accordion ─────────────────────────────────────────────────── */
     .header-accordion {
-      border-radius: 8px; border: 1px solid #e5e7eb;
+      border-radius: 12px; border: 1px solid #e5e7eb;
       padding: 8px 10px 10px 10px; margin-bottom: 12px;
       background-color: #f9fafb; position: relative;
     }
@@ -289,12 +324,19 @@
       font-size: 12px; color: #5f6368;
       border-bottom: 1px solid #e8eaed;
     }
+    .auth-account { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .auth-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    /* 套餐标签（与 webapp PlanBadge 同款）。TODO(Phase 4 Stripe)：做成按钮通向升级页，付费套餐用品牌色 */
+    .plan-chip {
+      flex-shrink: 0; display: inline-flex; align-items: center; height: 20px; padding: 0 8px;
+      border: 1px solid #d1d5db; border-radius: 999px; background: #fff;
+      font-size: 12px; font-weight: 600; color: #6b7280; white-space: nowrap;
+    }
     .auth-signin-btn {
       flex-shrink: 0;
       border: 1px solid #0ABAB5; background: #fff;
       color: #0ABAB5; font-weight: 600;
-      border-radius: 4px; padding: 3px 10px;
+      border-radius: 8px; padding: 3px 10px;
       cursor: pointer; font-size: 12px;
     }
     .auth-signin-btn:hover { background: #0ABAB5; color: #fff; }
@@ -304,13 +346,13 @@
       margin-top: 8px;
       padding: 8px;
       border: 1px dashed #0ABAB5;
-      border-radius: 6px;
+      border-radius: 8px;
       background: #f0fdfa;
     }
     .new-course-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
     .new-course-actions button {
       width: auto; padding: 5px 12px; font-size: 12px; font-weight: 600;
-      border-radius: 6px; cursor: pointer;
+      border-radius: 8px; cursor: pointer;
     }
     .new-course-actions .primary-btn { background: #0ABAB5; color: #fff; border: none; }
     .new-course-actions .primary-btn:disabled { opacity: 0.5; cursor: default; }
@@ -325,6 +367,21 @@
       font-size: 12px; line-height: 1.4;
       z-index: 9999; box-shadow: 0 2px 8px rgba(0,0,0,0.15);
     }
+    /* 下拉菜单：品牌蓝绿高亮，取代系统默认的蓝色（Chrome 135+ 可定制 select；旧版退回原生下拉） */
+    @supports (appearance: base-select) {
+      select, ::picker(select) { appearance: base-select; }
+      select { display: flex; align-items: center; }  /* 文字垂直居中（可定制 select 默认顶在上沿） */
+      select::picker-icon { color: #64748b; font-size: 0.8em; }
+      ::picker(select) {
+        margin-top: 4px; padding: 4px;
+        border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+      }
+      option { padding: 5px 8px; border-radius: 6px; font-size: 13px; }
+      option::checkmark { display: none; }
+      option:hover, option:focus-visible { background: rgb(10 186 181 / 0.12); color: #0ABAB5; outline: none; }
+      option:checked { background: #0ABAB5; color: #fff; }
+    }
   </style>
 </head>
 <body>
@@ -333,7 +390,10 @@
 
   <!-- Auth bar: sign-in happens on the webapp; the extension only reads its Clerk session -->
   <div class="auth-bar" id="authBar">
-    <span id="authStatus" class="auth-status">Checking sign-in…</span>
+    <span class="auth-account">
+      <span id="authStatus" class="auth-status">Checking sign-in…</span>
+      <span id="planChip" class="plan-chip" style="display:none"></span>
+    </span>
     <button id="btnSignIn" class="auth-signin-btn" type="button" style="display:none">Sign in</button>
     <button id="btnSignOut" class="auth-signin-btn" type="button" style="display:none">Sign out</button>
   </div>
@@ -425,6 +485,9 @@
         </div><!-- end header-details -->
       </div><!-- end header-accordion -->
 
+      <!-- Which course Scan / Paste / PDF write into (popup.js renderIngestTarget) -->
+      <p id="ingestTarget" class="ingest-target" style="display:none"></p>
+
       <!-- Tabs: data ingestion sources -->
       <div class="tabs">
         <button class="tab active" data-tab="current-page">Scan</button>
@@ -434,12 +497,10 @@
 
       <!-- Tab: scan current page -->
       <div id="tab-current-page" class="tab-content active">
-        <p style="font-size: 12px; color: #6b7280; margin-bottom: 8px; line-height: 1.4;">
+        <p class="hint">
           <strong>Recommended: GPT / Claude chats.</strong>
           Scrolls &amp; captures the full conversation into your knowledge base.
-          <span style="display: block; margin-top: 4px; color: #7c3aed;">
-            💡 Scan multiple sources to get richer results.
-          </span>
+          <span class="hint-tip">💡 Scan multiple sources to get richer results.</span>
         </p>
         <button id="btnScanPage">Scan &amp; Add to KB</button>
       </div>
@@ -496,7 +557,7 @@
 
       <!-- Topics list (shown once outline ready) -->
       <div id="outlineContent" style="display:none;">
-        <p style="font-size:12px; color:#6b7280; margin:0 0 12px; line-height:1.4;">
+        <p class="hint" style="margin-bottom:12px;">
           Select the topics to include. Click a topic to edit its name.
         </p>
         <div id="topicList" class="topic-list"></div>
@@ -520,7 +581,7 @@
 
     <!-- Sticky footer -->
     <div class="footer">
-      <button id="btnBackToForm" class="reset-btn" style="background:#6b7280;">← Back</button>
+      <button id="btnBackToForm" class="back-btn">← Back</button>
       <button id="btnOpenEditorFromOutline" class="launch-btn" disabled>Open Editor →</button>
     </div>
   </div><!-- end view-outline -->

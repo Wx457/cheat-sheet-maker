@@ -32,6 +32,10 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { UserButton, useAuth } from '@clerk/nextjs'
 import { useCheatSheetStore } from '@/stores/cheatSheetStore'
 import { startRegenerateStreaming, startStreaming } from '@/lib/streaming'
+import { btnAccent, btnAccentActive, btnAccentSolid, btnBack, btnDanger, btnPrimary, btnSecondary, selectBox } from '@/lib/ui'
+import BrandLink from '@/components/BrandLink'
+import PlanBadge from '@/components/PlanBadge'
+import { EXTENSION } from '@/lib/site'
 import {
   ApiError,
   createCheatSheet,
@@ -122,11 +126,13 @@ function CourseVersionBadge({ courseId, sheetId, version, reloadKey }: {
   const currentVersion = version ?? detail.sheets.find((s) => s.id === sheetId)?.version ?? null
 
   return (
-    <span className="flex items-center gap-1.5 shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
+    <span className="flex shrink-0 items-center gap-2">
+      {/* 课程名做成按钮：一眼能看出可以点，点了回到这门课的版本列表 */}
       <Link href={`/courses?id=${encodeURIComponent(courseId)}`}
-        className="max-w-[12rem] truncate hover:text-zinc-900 dark:hover:text-zinc-100 hover:underline"
+        className={`${btnBack} max-w-[14rem]`}
         title="All versions of this course">
-        {detail.course.name}
+        <FolderIcon />
+        <span className="truncate">{detail.course.name}</span>
       </Link>
       {detail.sheets.length > 1 && sheetId ? (
         <select
@@ -138,13 +144,13 @@ function CourseVersionBadge({ courseId, sheetId, version, reloadKey }: {
             // eslint-disable-next-line @next/next/no-location-assign-relative-destination
             window.location.assign(`/editor?sheetId=${encodeURIComponent(e.target.value)}`)
           }}
-          className="rounded border border-zinc-200 dark:border-zinc-700 bg-transparent px-1 py-0.5 text-xs">
+          className={selectBox}>
           {detail.sheets.map((s) => (
             <option key={s.id} value={s.id}>v{s.version}</option>
           ))}
         </select>
       ) : currentVersion !== null ? (
-        <span>· v{currentVersion}</span>
+        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">v{currentVersion}</span>
       ) : null}
     </span>
   )
@@ -157,13 +163,13 @@ function SaveIndicator({ saving, saveError, isDirty, everSaved }: {
   everSaved: boolean
 }) {
   if (saveError) {
-    return <span className="text-xs text-red-500 shrink-0" title={saveError}>Not saved</span>
+    return <span className="text-xs font-medium text-red-500 shrink-0" title={saveError}>Not saved</span>
   }
   if (saving || isDirty) {
-    return <span className="text-xs text-zinc-400 shrink-0">Saving…</span>
+    return <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">Saving…</span>
   }
   if (everSaved) {
-    return <span className="text-xs text-zinc-400 shrink-0">Saved</span>
+    return <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0">Saved</span>
   }
   return null
 }
@@ -183,9 +189,10 @@ function RegeneratePanel({ selectedCount, totalCount, instruction, onInstruction
   onCancel: () => void
 }) {
   const allSelected = totalCount > 0 && selectedCount === totalCount
-  const linkCls = 'text-blue-600 dark:text-blue-400 hover:underline disabled:opacity-40 disabled:no-underline disabled:cursor-not-allowed'
+  // 重新生成面板整体用品牌粉（与 Regenerate… 按钮一致）
+  const linkCls = 'font-medium text-accent hover:underline disabled:cursor-not-allowed disabled:opacity-40 disabled:no-underline'
   return (
-    <div className="border-t border-zinc-200 dark:border-zinc-800 bg-blue-50/80 dark:bg-blue-950/30 px-5 py-3">
+    <div className="border-t border-zinc-200 dark:border-zinc-800 brand-sweep px-5 py-3">
       <div className="mx-auto flex max-w-4xl flex-col gap-2 sm:flex-row sm:items-start">
         <div className="flex shrink-0 flex-col gap-1 text-xs text-zinc-600 dark:text-zinc-300 sm:w-56">
           <span className="font-medium text-zinc-900 dark:text-zinc-50">
@@ -208,18 +215,16 @@ function RegeneratePanel({ selectedCount, totalCount, instruction, onInstruction
             rows={2}
             placeholder="Optional instruction, e.g. “more worked examples”, “show full proof steps”"
             aria-label="Instruction for the regenerated sections"
-            className="w-full resize-none rounded-md border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-2 py-1.5 text-xs text-zinc-800 dark:text-zinc-100 outline-none focus:ring-1 focus:ring-blue-400"
+            className="w-full resize-none rounded-md border border-zinc-300 dark:border-zinc-600 bg-white dark:bg-zinc-900 px-2 py-1.5 text-xs text-zinc-800 dark:text-zinc-100 outline-none focus:border-accent"
           />
-          <span className="text-right text-[10px] text-zinc-400">{instruction.length} / {INSTRUCTION_MAX}</span>
+          <span className="text-right text-xs text-zinc-400">{instruction.length} / {INSTRUCTION_MAX}</span>
         </div>
         <div className="flex shrink-0 gap-2 sm:flex-col">
-          <button type="button" onClick={onSubmit} disabled={selectedCount === 0}
-            className="flex items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-40 transition-colors">
+          <button type="button" onClick={onSubmit} disabled={selectedCount === 0} className={btnAccentSolid}>
             <SparkleIcon />
             Regenerate{selectedCount > 0 ? ` ${selectedCount}` : ''}
           </button>
-          <button type="button" onClick={onCancel}
-            className="rounded-lg border border-zinc-300 dark:border-zinc-600 px-3 py-1.5 text-xs text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
+          <button type="button" onClick={onCancel} className={btnSecondary}>
             Cancel
           </button>
         </div>
@@ -231,6 +236,19 @@ function RegeneratePanel({ selectedCount, totalCount, instruction, onInstruction
 // ─────────────────────────────────────────────────────────────────────────────
 // Icons
 // ─────────────────────────────────────────────────────────────────────────────
+
+function HeaderDivider() {
+  return <span aria-hidden className="h-5 w-px shrink-0 bg-zinc-200 dark:bg-zinc-700" />
+}
+
+function FolderIcon() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
+  )
+}
 
 function SparkleIcon() {
   return (
@@ -364,22 +382,19 @@ function WaitingForPlugin() {
   const isDev = process.env.NODE_ENV === 'development'
   return (
     <div className="flex flex-col items-center justify-center min-h-screen gap-4 text-center px-6">
-      <div className="w-16 h-16 rounded-2xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-3xl select-none">
-        📄
-      </div>
+      <BrandLink />
       <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50">
         Waiting for the Extension
       </h1>
       <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-        Open the <strong>Cheat Sheet Maker</strong> Chrome Extension, scan a page,
+        Open the <strong>{EXTENSION}</strong> Chrome extension, scan a page,
         and it will automatically launch this editor with your content.
       </p>
       <p className="text-xs text-zinc-400 dark:text-zinc-600">
         This page is meant to be opened by the extension, not directly.
       </p>
-      <Link href="/courses"
-        className="text-sm font-medium text-zinc-700 dark:text-zinc-300 underline underline-offset-4 hover:text-zinc-900 dark:hover:text-zinc-100">
-        Browse your saved cheat sheets →
+      <Link href="/courses" className={btnSecondary}>
+        My courses
       </Link>
       {isDev && <DevSimulatorPanel />}
     </div>
@@ -794,19 +809,15 @@ function EditorContent() {
   return (
     <div className="print-block flex flex-col min-h-screen bg-zinc-200 dark:bg-zinc-950">
 
-      {/* ══ HEADER ════════════════════════════════════════════════════════════ */}
-      <header className="no-print sticky top-0 z-20 bg-white/90 dark:bg-zinc-900/90 backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800">
-        <div className="flex items-center gap-3 px-5 py-3">
+      {/* ══ HEADER ════════════════════════════════════════════════════════════
+          两种字号：品牌名 / 小抄标题 text-base，其余 text-xs；可点控件统一用 lib/ui.ts 的样式（h-8），
+          组内间距 gap-2，组与组之间用竖线分隔；纯状态文字（生成状态 / Saved）保持小字灰色 */}
+      <header className="no-print brand-glow sticky top-0 z-20 backdrop-blur-sm border-b border-zinc-200 dark:border-zinc-800">
+        <div className="brand-sweep flex h-14 items-center gap-3 px-5">
 
-          <span className="font-semibold text-zinc-900 dark:text-zinc-50 shrink-0 select-none">
-            📄 Cheat Sheet Maker
-          </span>
-          <span className="text-zinc-300 dark:text-zinc-700 select-none">|</span>
-
-          <span className="flex-1 text-sm text-zinc-500 dark:text-zinc-400 truncate min-w-0">
-            {metaTitle || (isGenerating ? '…' : 'Ready')}
-          </span>
-
+          {/* 品牌 + 课程导航 */}
+          <BrandLink />
+          <HeaderDivider />
           <CourseVersionBadge
             courseId={sheetCourseId ?? courseIdParam ?? null}
             sheetId={sheetId}
@@ -814,76 +825,80 @@ function EditorContent() {
             reloadKey={`${sheetId ?? ''}|${sheetVersion ?? ''}`}
           />
 
-          <StreamingStatus />
+          {/* 小抄标题（在纸面上点击可改名） */}
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-zinc-700 dark:text-zinc-200">
+            {metaTitle || (isGenerating ? '…' : '')}
+          </span>
 
-          {status === 'complete' && restoredFromDraft && (
-            <span className="text-xs text-amber-600 dark:text-amber-400 shrink-0"
-              title="Your last edits had not been saved before the page reloaded; they were restored from this tab and will be saved automatically.">
-              Restored unsaved edits
-            </span>
-          )}
+          {/* 状态（不可点） */}
+          <div className="flex shrink-0 items-center gap-3">
+            <StreamingStatus />
+            {status === 'complete' && restoredFromDraft && (
+              <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 shrink-0"
+                title="Your last edits had not been saved before the page reloaded; they were restored from this tab and will be saved automatically.">
+                Restored unsaved edits
+              </span>
+            )}
+            {status === 'complete' && (
+              <SaveIndicator
+                saving={saving}
+                saveError={saveError}
+                isDirty={isDirty}
+                everSaved={savedSnapshot !== null}
+              />
+            )}
+          </div>
+          <HeaderDivider />
 
-          {status === 'complete' && (
-            <SaveIndicator
-              saving={saving}
-              saveError={saveError}
-              isDirty={isDirty}
-              everSaved={savedSnapshot !== null}
-            />
-          )}
+          {/* 操作 */}
+          <div className="flex shrink-0 items-center gap-2">
+            {/* Cancel：生成中可见 */}
+            {isGenerating && (
+              <button onClick={handleCancel} className={btnSecondary}>Cancel</button>
+            )}
 
-          {/* Cancel：生成中可见 */}
-          {isGenerating && (
-            <button onClick={handleCancel}
-              className="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
-              Cancel
+            {/* 8-2 Regenerate…：进入选择模式；重新生成中变为 Cancel */}
+            {isRegenerating ? (
+              <button onClick={handleCancelRegenerate} title="Stop and keep the previous content" className={btnSecondary}>
+                Cancel
+              </button>
+            ) : status === 'complete' && sections.length > 0 && (
+              <button
+                onClick={() => { setRegenNotice(null); setSelecting(!selecting) }}
+                disabled={!canRegenerate && !selecting}
+                aria-pressed={selecting}
+                title={regenerateHint}
+                className={selecting ? btnAccentActive : btnAccent}>
+                <SparkleIcon />
+                Regenerate…
+              </button>
+            )}
+
+            {/* Retry：error 时可见 */}
+            {status === 'error' && (
+              <button onClick={handleRetry} className={btnDanger}>
+                <RefreshIcon />
+                Retry
+              </button>
+            )}
+
+            {/* Export PDF：主操作，品牌色 */}
+            <button onClick={handleExportPDF} disabled={!canExport}
+              title={canExport
+                ? 'Export as PDF — keep print scale at Default / 100%'
+                : 'Generate a cheat sheet first'}
+              className={btnPrimary}>
+              <DownloadIcon />
+              Export PDF
             </button>
-          )}
+          </div>
 
-          {/* 8-2 Regenerate…：进入选择模式；重新生成中变为 Cancel */}
-          {isRegenerating ? (
-            <button onClick={handleCancelRegenerate}
-              title="Stop and keep the previous content"
-              className="text-xs px-3 py-1.5 rounded-lg border border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors">
-              Cancel
-            </button>
-          ) : status === 'complete' && sections.length > 0 && (
-            <button
-              onClick={() => { setRegenNotice(null); setSelecting(!selecting) }}
-              disabled={!canRegenerate && !selecting}
-              aria-pressed={selecting}
-              title={regenerateHint}
-              className={[
-                'flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors disabled:opacity-40 disabled:cursor-not-allowed',
-                selecting
-                  ? 'border-blue-500 bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300'
-                  : 'border-zinc-300 dark:border-zinc-600 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800',
-              ].join(' ')}>
-              <SparkleIcon />
-              Regenerate…
-            </button>
-          )}
-
-          {/* Retry：error 时可见 */}
-          {status === 'error' && (
-            <button onClick={handleRetry}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-700 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors">
-              <RefreshIcon />
-              Retry
-            </button>
-          )}
-
-          {/* Export PDF */}
-          <button onClick={handleExportPDF} disabled={!canExport}
-            title={canExport
-              ? 'Export as PDF — keep print scale at Default / 100%'
-              : 'Generate a cheat sheet first'}
-            className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-zinc-900 dark:bg-zinc-50 text-white dark:text-zinc-900 font-medium disabled:opacity-40 disabled:cursor-not-allowed hover:bg-zinc-700 dark:hover:bg-zinc-200 transition-colors">
-            <DownloadIcon />
-            Export PDF
-          </button>
-
-          <UserButton />
+          {/* 账号：套餐 + 头像 */}
+          <HeaderDivider />
+          <div className="flex shrink-0 items-center gap-2">
+            <PlanBadge />
+            <UserButton />
+          </div>
 
         </div>
 
@@ -916,7 +931,7 @@ function EditorContent() {
             'no-print max-w-[210mm] mx-auto mt-6 flex items-start gap-3 rounded-lg border px-4 py-3 text-sm',
             regenNotice.kind === 'error'
               ? 'border-red-200 bg-red-50 text-red-700 dark:bg-red-950/30 dark:border-red-800 dark:text-red-400'
-              : 'border-amber-200 bg-amber-50 text-amber-800 dark:bg-amber-950/30 dark:border-amber-800 dark:text-amber-300',
+              : 'border-accent/40 bg-accent/10 text-accent',
           ].join(' ')}>
             <span className="flex-1">{regenNotice.text}</span>
             <button onClick={() => setRegenNotice(null)} aria-label="Dismiss" className="shrink-0 opacity-60 hover:opacity-100">✕</button>

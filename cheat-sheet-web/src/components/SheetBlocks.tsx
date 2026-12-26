@@ -124,9 +124,11 @@ interface InlineEditorProps {
   placeholder: string
   onChange: (value: string) => void
   onDone: () => void
+  /** Enter 结束编辑（不换行），用于标题 */
+  singleLine?: boolean
 }
 
-function InlineEditor({ value, placeholder, onChange, onDone }: InlineEditorProps) {
+function InlineEditor({ value, placeholder, onChange, onDone, singleLine = false }: InlineEditorProps) {
   const { beginEdit, endEdit } = useContext(SheetEditContext)
   const ref = useRef<HTMLTextAreaElement>(null)
 
@@ -150,12 +152,17 @@ function InlineEditor({ value, placeholder, onChange, onDone }: InlineEditorProp
       value={value}
       placeholder={placeholder}
       onChange={(e) => {
-        onChange(e.target.value)
+        onChange(singleLine ? e.target.value.replace(/\s*\n\s*/g, ' ') : e.target.value)
         e.target.style.height = 'auto'
         e.target.style.height = `${e.target.scrollHeight}px`
       }}
       onBlur={onDone}
-      onKeyDown={(e) => { if (e.key === 'Escape') e.currentTarget.blur() }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' || (singleLine && e.key === 'Enter')) {
+          e.preventDefault()
+          e.currentTarget.blur()
+        }
+      }}
     />
   )
 }
@@ -198,6 +205,38 @@ export function ItemBlock({ sectionId, itemIndex, item, interactive, measureKey 
         <MathContent content={item.content} isEquation={item.type === 'equation'} />
       ) : (
         <span className="sheet-placeholder">(empty)</span>
+      )}
+    </div>
+  )
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SheetTitleBlock — 小抄大标题（metaTitle，随版本保存）：点击编辑，Enter / 失焦结束；清空则恢复原标题
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function SheetTitleBlock({ title }: { title: string }) {
+  const [isEditing, setIsEditing] = useState(false)
+  const setMetaTitle = useCheatSheetStore((s) => s.setMetaTitle)
+  const originalRef = useRef(title)
+
+  return (
+    <div
+      className={['sheet-title', !isEditing ? 'sheet-interactive' : ''].join(' ')}
+      onClick={!isEditing ? () => { originalRef.current = title; setIsEditing(true) } : undefined}
+    >
+      {isEditing ? (
+        <InlineEditor
+          value={title}
+          placeholder="Cheat sheet title"
+          singleLine
+          onChange={setMetaTitle}
+          onDone={() => {
+            setIsEditing(false)
+            setMetaTitle(useCheatSheetStore.getState().metaTitle.trim() || originalRef.current)
+          }}
+        />
+      ) : (
+        title
       )}
     </div>
   )

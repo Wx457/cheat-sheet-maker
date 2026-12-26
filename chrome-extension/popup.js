@@ -82,26 +82,76 @@ async function getHeadersForFile() {
   return { 'Authorization': `Bearer ${token}` }
 }
 
+// 'unknown'（还没查过）/ 'in' / 'out'：功能键据此决定是否先提示登录
+let authState = 'unknown'
+
 function renderAuthBar(user) {
+  authState = user ? 'in' : 'out'
   const status = document.getElementById('authStatus')
   const signInBtn = document.getElementById('btnSignIn')
   const signOutBtn = document.getElementById('btnSignOut')
   if (status) status.textContent = user ? (user.email || 'Signed in') : 'Not signed in'
   if (signInBtn) signInBtn.style.display = user ? 'none' : ''
   if (signOutBtn) signOutBtn.style.display = user ? '' : 'none'
+  renderPlanChip(user)
+}
+
+// 邮箱右边的套餐标签（如「Free plan」），与 webapp 顶栏的 PlanBadge 一致；取不到就不显示。
+// TODO(Phase 4 Stripe)：做成按钮，点击打开 webapp 升级 / 账单页；付费套餐用品牌色，Free 保持灰色
+let planChipRequest = 0
+async function renderPlanChip(user) {
+  const chip = document.getElementById('planChip')
+  if (!chip) return
+  const requestId = ++planChipRequest
+  if (!user) { chip.style.display = 'none'; return }
+  try {
+    const API_BASE_URL = window.API_BASE_URL || 'http://localhost:8000'
+    const res = await fetch(`${API_BASE_URL}/api/usage`, { headers: await getHeaders() })
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    const usage = await res.json()
+    if (requestId !== planChipRequest) return
+    const plan = String(usage.plan || 'free')
+    chip.textContent = usage.exempt ? 'No limits' : `${plan.charAt(0).toUpperCase()}${plan.slice(1)} plan`
+    chip.style.display = ''
+  } catch (err) {
+    if (requestId === planChipRequest) chip.style.display = 'none'
+    console.warn('[Plan] could not load plan:', err)   // 只是附加信息，不打扰用户
+  }
+}
+
+// 登录 / 登出页复用已打开的 webapp 标签页，不每次新开。只复用没有未保存编辑的页面
+// （登录 / 注册 / 登出页、落地页、课程页），不碰编辑器；优先最近用过的那个。没有就新开一个
+const REUSABLE_WEBAPP_PATHS = [/^\/$/, /^\/sign-(in|up|out)(\/|$)/, /^\/courses(\/|$)/]
+
+async function openWebappPage(path) {
+  const WEBAPP_URL = window.WEBAPP_URL || 'http://localhost:3000'
+  const url = `${WEBAPP_URL}${path}`
+  try {
+    const origin = new URL(WEBAPP_URL).origin
+    const tabs = await chrome.tabs.query({ url: `${origin}/*` })
+    const reusable = tabs
+      .filter(t => t.url && REUSABLE_WEBAPP_PATHS.some(re => re.test(new URL(t.url).pathname)))
+      .sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0]
+    if (reusable?.id !== undefined) {
+      await chrome.tabs.update(reusable.id, { url, active: true })
+      await chrome.windows.update(reusable.windowId, { focused: true })
+      return
+    }
+  } catch (err) {
+    console.warn('[Auth] Could not reuse a webapp tab, opening a new one:', err)
+  }
+  chrome.tabs.create({ url })
 }
 
 function openSignIn() {
-  const WEBAPP_URL = window.WEBAPP_URL || 'http://localhost:3000'
-  chrome.tabs.create({ url: `${WEBAPP_URL}/sign-in` })
+  openWebappPage('/sign-in')
 }
 
 // 登出也在 webapp 完成（/sign-out 打开即登出）。本地立即切到未登录，并让 service worker 丢掉缓存的
 // Clerk client —— 否则它手里的 session token 还能用约 60 秒，回到 panel 时会误显示仍已登录
 function openSignOut() {
-  const WEBAPP_URL = window.WEBAPP_URL || 'http://localhost:3000'
-  chrome.tabs.create({ url: `${WEBAPP_URL}/sign-out` })
-  renderAuthBar(null)
+  openWebappPage('/sign-out')
+  clearSignedOutState()
   chrome.runtime.sendMessage({ type: 'auth:reset' }).catch(() => {})
 }
 
@@ -109,6 +159,28 @@ function openSignOut() {
 function handleNotSignedIn() {
   renderAuthBar(null)
   showNotice('Please sign in on the web app first (click "Sign in" at the top).', 'warning', 6000)
+}
+
+// 所有功能键的入口检查：未登录时直接提示登录，不扫描、不发请求（扫完存不进去，白扫）。
+// 侧栏刚打开、登录态还没查完时先等它查完
+async function ensureSignedIn() {
+  if (authState === 'unknown') await refreshAuthState()
+  if (authState === 'in') return true
+  handleNotSignedIn()
+  return false
+}
+
+// "Choose a course"：展开基本信息栏，课程框获得焦点并闪两下
+function flashCourseSelect() {
+  headerPinnedOpen = true
+  setHeaderCollapsed(false)
+  const select = document.getElementById('courseSelect')
+  if (!select) return
+  select.focus()
+  select.classList.remove('flash')
+  void select.offsetWidth   // 重新触发动画
+  select.classList.add('flash')
+  select.addEventListener('animationend', () => select.classList.remove('flash'), { once: true })
 }
 
 // Phase 2 之前的匿名数据：旧 user_id（插件生成的匿名 UUID）只读不再生成，登录后并入 Clerk 账号一次
@@ -138,9 +210,12 @@ async function linkAnonIfNeeded(user) {
   }
 }
 
-// 登出 / token 失效：不再显示上一个账号的课程和 chunk 计数（含本地缓存的 chunk_count）
+// 登出 / token 失效：不再显示上一个账号的课程、chunk 计数（含本地缓存的 chunk_count）和大纲
 function clearSignedOutState() {
   renderAuthBar(null)
+  outlineTopics = []
+  renderTopicList()
+  showFormPage()   // 也会中止进行中的大纲请求
   courses = []
   renderCourseSelect()
   chunkCount = 0
@@ -198,7 +273,22 @@ function selectedCourse() {
   return courses.find(c => c.id === selectedCourseId) || null
 }
 
+// Scan / Paste / PDF 写入当前选中的课程：在采集区上方写明，免得先扫描、后新建课程时以为内容丢了
+function renderIngestTarget() {
+  const el = document.getElementById('ingestTarget')
+  if (!el) return
+  const course = selectedCourse()
+  el.style.display = course ? '' : 'none'
+  el.textContent = ''
+  if (!course) return
+  const name = document.createElement('strong')
+  name.textContent = course.name
+  el.append('Adding to: ', name)
+  el.title = `Scanned, pasted and uploaded content goes into "${course.name}"`
+}
+
 function renderCourseSelect() {
+  renderIngestTarget()
   const select = document.getElementById('courseSelect')
   if (!select) return
   select.innerHTML = ''
@@ -285,6 +375,7 @@ async function handleCourseSelectChange(e) {
 }
 
 async function handleCreateCourse() {
+  if (!(await ensureSignedIn())) return
   const input = document.getElementById('newCourseName')
   const btn = document.getElementById('btnCreateCourse')
   const name = input?.value.trim().replace(/\s+/g, ' ')
@@ -303,6 +394,14 @@ async function handleCreateCourse() {
         academic_level: LEVEL_MAP[formData.educationLevel] || 'undergraduate',
       }),
     })
+    // 切课程前记下原课程里的内容：新课程是空的，要说清楚之前扫的内容还留在原课程里
+    const previous = selectedCourse()
+    const previousChunks = chunkCount
+    const keptNote = (target) =>
+      previous && previous.id !== target.id && previousChunks > 0
+        ? ` Your ${previousChunks} chunk${previousChunks === 1 ? '' : 's'} stay in "${previous.name}".`
+        : ''
+
     if (res.status === 409) {
       // 同名课程已存在：直接选中它，而不是报错了事
       const existing = courses.find(c => c.name.toLowerCase() === name.toLowerCase())
@@ -310,7 +409,8 @@ async function handleCreateCourse() {
         showNewCourseForm(false)
         await setSelectedCourse(existing.id)
         await syncChunkCountFromServer()
-        showNotice(`"${existing.name}" already exists — selected it.`, 'info', 4000)
+        const note = keptNote(existing)
+        showNotice(`"${existing.name}" already exists — selected it.${note}`, 'info', note ? 7000 : 4000)
         return
       }
     }
@@ -321,7 +421,8 @@ async function handleCreateCourse() {
     showNewCourseForm(false)
     await setSelectedCourse(course.id, { applyDefaults: false })
     await syncChunkCountFromServer()
-    showNotice(`Course "${course.name}" created.`, 'success', 2500)
+    const note = keptNote(course)
+    showNotice(`Course "${course.name}" created.${note}`, note ? 'info' : 'success', note ? 7000 : 2500)
   } catch (err) {
     if (err instanceof NotSignedInError) { handleNotSignedIn(); return }
     showNotice(`Create failed: ${err.message || err}`, 'error', 6000)
@@ -371,11 +472,12 @@ function showNotice(message, type = 'error', autoHideMs = 6000) {
     document.body.appendChild(notice)
   }
 
+  // 配色按 CLAUDE.md 的设计原则：错误红；需要用户处理 / 额度用满用品牌粉；完成用品牌蓝绿；一般信息灰
   const styleMap = {
-    error:   { background: '#fee2e2', border: '#fecaca', color: '#991b1b' },
-    warning: { background: '#fff7ed', border: '#fed7aa', color: '#9a3412' },
-    info:    { background: '#f3e8ff', border: '#d8b4fe', color: '#6b21a8' },
-    success: { background: '#dcfce7', border: '#86efac', color: '#166534' },
+    error:   { background: '#fef2f2', border: '#fecaca', color: '#b91c1c' },
+    warning: { background: '#fdf2f8', border: '#fbcfe8', color: '#F163C2' },
+    info:    { background: '#f8fafc', border: '#e2e8f0', color: '#334155' },
+    success: { background: '#f0fdfa', border: 'rgba(10, 186, 181, 0.35)', color: '#0ABAB5' },
   }
   const style = styleMap[type] || styleMap.error
   Object.assign(notice.style, {
@@ -400,7 +502,8 @@ function showNotice(message, type = 'error', autoHideMs = 6000) {
 // Confirm dialog
 // ─────────────────────────────────────────────────────────────────────────────
 
-function showConfirmDialog(title, message, confirmText = 'Confirm', cancelText = 'Cancel') {
+// tone：'danger'（删除 / 清空，红）或 'primary'（普通确认，品牌蓝绿底 + 白字）
+function showConfirmDialog(title, message, confirmText = 'Confirm', cancelText = 'Cancel', tone = 'danger') {
   return new Promise((resolve) => {
     const existing = document.getElementById('runtime-confirm-overlay')
     if (existing) existing.remove()
@@ -415,7 +518,7 @@ function showConfirmDialog(title, message, confirmText = 'Confirm', cancelText =
     const dialog = document.createElement('div')
     Object.assign(dialog.style, {
       width: '100%', maxWidth: '360px', background: '#fff', border: '1px solid #e5e7eb',
-      borderRadius: '10px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', padding: '14px',
+      borderRadius: '12px', boxShadow: '0 10px 30px rgba(0,0,0,0.2)', padding: '14px',
     })
 
     const titleEl = document.createElement('div')
@@ -429,18 +532,24 @@ function showConfirmDialog(title, message, confirmText = 'Confirm', cancelText =
     const actions = document.createElement('div')
     Object.assign(actions.style, { display: 'flex', justifyContent: 'flex-end', gap: '8px' })
 
-    function makeBtn(text, bg, color, border = 'none') {
+    // 与 webapp lib/ui.ts 一致：同高 32px、圆角 8px、12px 字
+    function makeBtn(text, bg, color, border, hover) {
       const btn = document.createElement('button')
       btn.textContent = text
       Object.assign(btn.style, {
-        border, background: bg, color, borderRadius: '8px',
-        padding: '6px 10px', fontSize: '12px', fontWeight: '600', cursor: 'pointer',
+        height: '32px', padding: '0 12px', border, background: bg, color, borderRadius: '8px',
+        fontSize: '12px', fontWeight: '600', cursor: 'pointer', transition: 'background-color 0.15s, color 0.15s, border-color 0.15s',
       })
+      btn.addEventListener('mouseenter', () => Object.assign(btn.style, hover))
+      btn.addEventListener('mouseleave', () => Object.assign(btn.style, { background: bg, color, border }))
       return btn
     }
 
-    const cancelBtn = makeBtn(cancelText, '#fff', '#334155', '1px solid #cbd5e1')
-    const confirmBtn = makeBtn(confirmText, '#ef4444', '#fff')
+    const cancelBtn = makeBtn(cancelText, '#fff', '#334155', '1px solid #cbd5e1',
+      { border: '1px solid #0ABAB5', color: '#0ABAB5' })
+    const confirmBtn = tone === 'primary'
+      ? makeBtn(confirmText, '#0ABAB5', '#fff', '1px solid #0ABAB5', { background: '#089E99', border: '1px solid #089E99' })
+      : makeBtn(confirmText, '#fff', '#dc2626', '1px solid #fca5a5', { background: '#fef2f2' })
 
     let resolved = false
     const cleanup = (result) => {
@@ -792,6 +901,7 @@ function handleAddTopic() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function handleNextToOutline() {
+  if (!(await ensureSignedIn())) return
   if (chunkCount === 0) {
     showNotice('Please add content to the knowledge base first (Scan / Paste / PDF).', 'warning', 5000)
     return
@@ -841,6 +951,7 @@ async function handleNextToOutline() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function handleOpenEditorFromOutline() {
+  if (!(await ensureSignedIn())) return
   const checkedTopics = outlineTopics.filter(t => t.checked).map(t => t.title)
   if (checkedTopics.length === 0) {
     showNotice('Please select at least one topic.', 'warning', 3000)
@@ -882,6 +993,7 @@ async function handleOpenEditorFromOutline() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function handleResetKnowledgeBase() {
+  if (!(await ensureSignedIn())) return
   const btn = document.getElementById('btnReset')
   if (!btn) return
   const API_BASE_URL = window.API_BASE_URL || 'http://localhost:8000'
@@ -955,10 +1067,33 @@ async function scrapePageContent() {
 // Ingest handlers
 // ─────────────────────────────────────────────────────────────────────────────
 
+// 选中的是默认课程（Uncategorized）时，第一次采集前先确认：内容会进默认课程，想分课程就先选 / 建课程。
+// 每次打开侧栏只问一次，确认后本次不再打扰
+let defaultCourseConfirmed = false
+
+async function confirmIngestTarget() {
+  const course = selectedCourse()
+  if (!course?.is_default || defaultCourseConfirmed) return true
+  const ok = await showConfirmDialog(
+    `Save to "${course.name}"?`,
+    `No course is selected, so this content will be saved to "${course.name}". ` +
+    'To keep each class separate, choose or create a course first.',
+    `Save to ${course.name}`, 'Choose a course', 'primary'
+  )
+  if (ok) {
+    defaultCourseConfirmed = true
+    return true
+  }
+  flashCourseSelect()
+  return false
+}
+
 async function handleScanPage() {
+  if (!(await ensureSignedIn())) return
   const btn = document.getElementById('btnScanPage')
   if (!btn) return
   const API_BASE_URL = window.API_BASE_URL || 'http://localhost:8000'
+  if (!(await confirmIngestTarget())) return
 
   setIngestButtonState(btn, 'loading', 'Scanning…')
   try {
@@ -969,11 +1104,11 @@ async function handleScanPage() {
     if (estChunks > MAX_CHUNKS_PER_INGEST) {
       showNotice(
         `Page is very large (~${estChunks} chunks). Only the first ${MAX_CHUNKS_PER_INGEST} will be saved.`,
-        'info', 8000
+        'warning', 8000
       )
     }
     if (userChunkTotal + estChunks > MAX_CHUNKS_PER_USER) {
-      showNotice(`Knowledge base is near capacity (${userChunkTotal}/${MAX_CHUNKS_PER_USER} across all courses).`, 'info', 6000)
+      showNotice(`Knowledge base is near capacity (${userChunkTotal}/${MAX_CHUNKS_PER_USER} across all courses).`, 'warning', 6000)
     }
 
     const headers = await getHeaders()
@@ -996,6 +1131,7 @@ async function handleScanPage() {
 }
 
 async function handleSaveText() {
+  if (!(await ensureSignedIn())) return
   const btn = document.getElementById('btnSaveText')
   const textInput = document.getElementById('pasteTextInput')
   if (!btn || !textInput) return
@@ -1003,15 +1139,16 @@ async function handleSaveText() {
 
   const text = textInput.value.trim()
   if (!text) { showNotice('Please enter some text.', 'warning', 3000); return }
+  if (!(await confirmIngestTarget())) return
 
   setIngestButtonState(btn, 'loading', 'Saving…')
   try {
     const estChunks = estimateChunks(text.length)
     if (estChunks > MAX_CHUNKS_PER_INGEST) {
-      showNotice(`Text is very large (~${estChunks} chunks). Only the first ${MAX_CHUNKS_PER_INGEST} will be saved.`, 'info', 8000)
+      showNotice(`Text is very large (~${estChunks} chunks). Only the first ${MAX_CHUNKS_PER_INGEST} will be saved.`, 'warning', 8000)
     }
     if (userChunkTotal + estChunks > MAX_CHUNKS_PER_USER) {
-      showNotice(`Knowledge base is near capacity (${userChunkTotal}/${MAX_CHUNKS_PER_USER} across all courses).`, 'info', 6000)
+      showNotice(`Knowledge base is near capacity (${userChunkTotal}/${MAX_CHUNKS_PER_USER} across all courses).`, 'warning', 6000)
     }
 
     const headers = await getHeaders()
@@ -1030,6 +1167,7 @@ async function handleSaveText() {
 }
 
 async function handleUploadPdf() {
+  if (!(await ensureSignedIn())) return
   const btn = document.getElementById('btnUploadPdf')
   const fileInput = document.getElementById('pdfFileInput')
   if (!btn || !fileInput) return
@@ -1038,11 +1176,12 @@ async function handleUploadPdf() {
   const file = fileInput.files[0]
   if (!file) { showNotice('Please select a PDF file.', 'warning', 3000); return }
   if (!file.name.toLowerCase().endsWith('.pdf')) { showNotice('Only PDF format is supported.', 'warning', 3000); return }
+  if (!(await confirmIngestTarget())) return
 
   setIngestButtonState(btn, 'loading', 'Uploading…')
   try {
     if (userChunkTotal >= MAX_CHUNKS_PER_USER) {
-      showNotice(`Knowledge base is full (${userChunkTotal}/${MAX_CHUNKS_PER_USER} across all courses). Clear some data first.`, 'info', 6000)
+      showNotice(`Knowledge base is full (${userChunkTotal}/${MAX_CHUNKS_PER_USER} across all courses). Clear some data first.`, 'warning', 6000)
     }
     const headers = await getHeadersForFile()
     const formData = new FormData()

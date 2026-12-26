@@ -4,6 +4,7 @@
 - POST /api/cheat-sheets         SSE onDone 时保存为新版本（课程内 version 递增），返回含 id 的记录
 - PUT  /api/cheat-sheets/{id}    用户编辑 / 拖拽 / 删除后覆盖保存当前版本（前端 debounce）
 - GET  /api/cheat-sheets/{id}    刷新页面 / 打开历史版本
+- DELETE /api/cheat-sheets/{id}  课程页删除单个版本（子版本保留，父版本链接置空）
 
 身份来自 Clerk session token（app.core.auth），映射到 users.clerk_id → users.id。
 secret key 绕过 RLS，归属校验由 SupabaseStore 按 user_id 过滤完成：
@@ -109,3 +110,19 @@ async def get_cheat_sheet(
     if row is None:
         raise HTTPException(status_code=404, detail="Cheat sheet not found.")
     return CheatSheetRecord(**row)
+
+
+@router.delete("/api/cheat-sheets/{sheet_id}")
+async def delete_cheat_sheet(
+    user_id: CurrentUserId,
+    sheet_id: UUID,
+) -> dict:
+    store = _require_store()
+    try:
+        db_user_id = await asyncio.to_thread(store.get_or_create_user_id, user_id)
+        deleted = await asyncio.to_thread(store.delete_cheat_sheet, db_user_id, str(sheet_id))
+    except Exception as e:
+        raise internal_error("delete the cheat sheet") from e
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Cheat sheet not found.")
+    return {"deleted": True}
