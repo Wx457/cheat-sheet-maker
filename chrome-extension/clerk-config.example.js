@@ -12,7 +12,7 @@ const DEVELOPMENT = {
 
 const PRODUCTION = {
   publishableKey: 'pk_live_Y2xlcmsuY2hlYXRzaGVldGdlbi5jb20k', // Frontend API: clerk.cheatsheetgen.com
-  syncHost: 'https://cheatsheetgen.com',
+  syncHost: 'https://clerk.cheatsheetgen.com', // production: the Frontend API domain (holds the __client cookie)
 }
 
 const active = IS_STORE_BUILD ? PRODUCTION : DEVELOPMENT

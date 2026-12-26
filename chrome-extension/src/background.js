@@ -92,8 +92,12 @@ async function getSession() {
 const SYNC_HOST_DOMAIN = new URL(CLERK_SYNC_HOST).hostname
 let authChangedTimer = null
 
+// 生产 syncHost 是 Frontend API 子域名（clerk.cheatsheetgen.com），__client_uat 写在上级域名
+// （cheatsheetgen.com）上，所以同域名或上级域名都算；开发时两者都是 localhost
 function isSyncHostAuthCookie(cookie) {
-  return cookie.domain.replace(/^\./, '') === SYNC_HOST_DOMAIN && cookie.name.startsWith('__client_uat')
+  const domain = cookie.domain.replace(/^\./, '')
+  const matches = SYNC_HOST_DOMAIN === domain || SYNC_HOST_DOMAIN.endsWith(`.${domain}`)
+  return matches && cookie.name.startsWith('__client_uat')
 }
 
 chrome.cookies.onChanged.addListener(({ cookie }) => {
