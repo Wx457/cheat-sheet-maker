@@ -20,7 +20,8 @@ const RUNTIME_FILES = [
 ]
 
 // Only production hosts survive (https, not the dev Clerk instance)
-const keepHost = (p) => p.startsWith('https://') && !p.includes('.clerk.accounts.dev')
+// <all_urls>：扫描时给插件安装 / 更新前打开的标签页补注入 content.js（chrome.scripting 需要页面访问权限）
+const keepHost = (p) => p === '<all_urls>' || (p.startsWith('https://') && !p.includes('.clerk.accounts.dev'))
 
 function fail(msg) {
   console.error(`✗ ${msg}`)
@@ -55,6 +56,10 @@ const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'))
 delete manifest.key
 const dropped = manifest.host_permissions.filter((p) => !keepHost(p))
 manifest.host_permissions = manifest.host_permissions.filter(keepHost)
+// 只让生产 webapp 给插件发消息（courses:changed），去掉开发用的 localhost
+if (manifest.externally_connectable?.matches) {
+  manifest.externally_connectable.matches = manifest.externally_connectable.matches.filter((m) => m.startsWith('https://'))
+}
 writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n')
 
 // 4. Zip (python3's zipfile: no extra dependency; files at the zip root as the store expects)

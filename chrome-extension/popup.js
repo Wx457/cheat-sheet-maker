@@ -342,11 +342,28 @@ async function loadCourses() {
     const res = await fetch(`${API_BASE_URL}/api/courses`, { headers: await getHeaders() })
     if (res.status === 401) { renderAuthBar(null); return }
     await ensureOk(res, 'Could not load courses')
+    const previousCourses = courses
     courses = await res.json()
     const { selected_course_id: stored } = await chrome.storage.local.get('selected_course_id')
-    const keep = courses.find(c => c.id === (selectedCourseId || stored))
-    // 记住的课程已不存在（在 webapp 删掉了）→ 最近使用的课程（列表按最近使用排序）
+    const previousId = selectedCourseId || stored
+    const keep = courses.find(c => c.id === previousId)
+    // 本次打开侧栏时还在的课程没了（在 webapp 删掉了）：这门课下的东西都作废，大纲也清掉、退回表单
+    const gone = !keep && previousCourses.find(c => c.id === previousId)
+    if (gone) {
+      outlineTopics = []
+      renderTopicList()
+      showFormPage()   // 也会中止进行中的大纲请求
+      headerPinnedOpen = false
+    }
+    // 记住的课程已不存在 → 最近使用的课程（列表按最近使用排序）
     await setSelectedCourse((keep || courses[0] || {}).id || null)
+    if (gone) {
+      const next = selectedCourse()
+      showNotice(
+        `"${gone.name}" was deleted on the web app.${next ? ` Switched to "${next.name}".` : ''}`,
+        'info', 6000,
+      )
+    }
   } catch (err) {
     if (err instanceof NotSignedInError) { renderAuthBar(null); return }
     courses = []
@@ -594,7 +611,13 @@ async function parseErrorMessage(response, fallbackMessage) {
 async function ensureOk(response, fallbackMessage) {
   if (response.ok) return
   if (response.status === 401) throw new NotSignedInError()
-  throw new Error(await parseErrorMessage(response, fallbackMessage))
+  const message = await parseErrorMessage(response, fallbackMessage)
+  if (response.status === 404 && /course not found/i.test(message)) {
+    // 当前课程已在 webapp 删除：重新加载课程列表（会改选最近使用的课程）
+    refreshAuthState()
+    throw new Error('This course was deleted on the web app. Please choose a course and try again.')
+  }
+  throw new Error(message)
 }
 
 function handleIngestResponse(data, button, idleLabel) {
@@ -620,6 +643,14 @@ function handleIngestResponse(data, button, idleLabel) {
     setIngestButtonState(button, 'success', '✅ Saved!')
   }
   setTimeout(() => setIngestButtonState(button, 'idle', idleLabel), 2500)
+}
+
+/** content.js 的扫描进度：先加载更早的消息，再逐屏收集（只在扫描中更新按钮文字） */
+function showScanProgress({ phase, rounds }) {
+  const btn = document.getElementById('btnScanPage')
+  if (!btn || !btn.disabled) return
+  if (phase === 'history') btn.textContent = rounds ? `Loading earlier messages… (${rounds})` : 'Loading earlier messages…'
+  else if (phase === 'collect') btn.textContent = 'Scanning…'
 }
 
 function setIngestButtonState(button, state, label) {
@@ -1048,19 +1079,32 @@ async function scrapePageContent() {
   if (url.startsWith('chrome://') || url.startsWith('chrome-extension://') || url.startsWith('about:')) {
     throw new Error('Cannot scan browser internal pages. Please navigate to a regular webpage.')
   }
+  const response = await sendScrape(tab.id)
+  if (response?.success && response.text && response.title) {
+    return { text: response.text, title: response.title, url: tab.url, warnings: response.warnings || [] }
+  }
+  throw new Error(response?.error || 'Failed to get page content')
+}
+
+/**
+ * 发扫描请求。插件安装 / 更新前就打开的标签页里没有 content script（manifest 只在页面加载时注入），
+ * 这时当场用 chrome.scripting 注入再重试，用户不用刷新页面。
+ */
+async function sendScrape(tabId) {
   try {
-    const response = await chrome.tabs.sendMessage(tab.id, { action: 'scrape' })
-    if (response?.success && response.text && response.title) {
-      return { text: response.text, title: response.title, url: tab.url, warnings: response.warnings || [] }
-    }
-    throw new Error(response?.error || 'Failed to get page content')
+    return await chrome.tabs.sendMessage(tabId, { action: 'scrape' })
   } catch (err) {
     const msg = String(err.message || err)
-    if (msg.includes('Receiving end does not exist') || msg.includes('Could not establish connection')) {
-      throw new Error('Content script not loaded. Please refresh the page (F5) and try again.')
-    }
-    throw err
+    if (!msg.includes('Receiving end does not exist') && !msg.includes('Could not establish connection')) throw err
   }
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] })
+  } catch (err) {
+    // 商店页、Chrome 内置 PDF 阅读器等不允许注入的页面
+    console.warn('[Scan] inject failed:', err?.message || err)
+    throw new Error('This page can\'t be scanned. Try refreshing it (F5), or paste the text instead.')
+  }
+  return chrome.tabs.sendMessage(tabId, { action: 'scrape' })
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1277,8 +1321,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') refreshAuthState()
   })
+  // webapp 删除 / 改名课程时会发 courses:changed（见下方 onMessage）；兜底只在用户主动点回侧栏时查一次
+  // （侧栏一直开着时 visibilitychange 不会触发；不在切换标签页时查，避免频繁请求）
+  window.addEventListener('focus', () => refreshAuthState())
   chrome.runtime.onMessage.addListener((message) => {
-    if (message?.type === 'auth:changed') refreshAuthState()
+    if (message?.type === 'auth:changed' || message?.type === 'courses:changed') refreshAuthState()
+    if (message?.type === 'scan:progress') showScanProgress(message)
   })
 
   // Restore state from local storage, then check auth (link-anon + sync from server)

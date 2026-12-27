@@ -72,9 +72,9 @@ export default function SupportPage() {
 
             <Faq q="Scan didn't capture the whole conversation">
               <p>
-                Scan scrolls through the page to collect everything, so keep the tab open and in front until it
-                finishes. If the extension warns that the capture may be incomplete, scroll to the top of the
-                conversation and scan again, or paste the text instead.
+                Scan first loads the earlier messages of a long conversation, then scrolls through the page to
+                collect everything, so keep the tab open and in front until it finishes. If the extension warns
+                that the capture may be incomplete, scan again, or paste the text instead.
               </p>
               <p>For PDFs, use files with selectable text. Scanned images of pages can&rsquo;t be read.</p>
             </Faq>

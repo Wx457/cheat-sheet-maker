@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "AI Cheat Sheet Generator",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnKlz6fjVn7KvYXwMWE8zWcBqAhc9NN3iI2eAN1M1BDt9Eqw74dqfK2P4gXXE7cR9lSIU6xHjv/Py2s7fqX9JVCgnqyOsj7ZtvwZ5NO6d63ZKwxza2u5k9YPQtQrZMi+CjQN5gylSvDi+px290qNvJoH+CPU119iodGjNX9NVFWATYae+FwhwQBmFqAGmJDBMXM9ZvQ/ZGcConsx8bTkyrzeDXTRei764D6bV8Vi79qSJvqWzww3Xv0VzCHRkI3dwE/HK+km/VFIFGe3gvXe4Kn5JcCySqLJubRwPOFb/3CdfJqsP5tVW6D3yz+Up1AM/NV1xJLg+WiqgABRwgVL/qQIDAQAB",
   "description": "Instantly turn GPT chats, text, and PDFs into beautiful, exam-ready cheat sheets with AI.",
   "icons": {
@@ -14,7 +14,8 @@
     "activeTab",
     "storage",
     "sidePanel",
-    "cookies"
+    "cookies",
+    "scripting"
   ],
   "action": {
     "default_icon": {
@@ -31,6 +32,9 @@
     "service_worker": "dist/background.js",
     "type": "module"
   },
+  "externally_connectable": {
+    "matches": ["https://cheatsheetgen.com/*", "http://localhost:3000/*"]
+  },
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
@@ -38,6 +42,7 @@
     }
   ],
   "host_permissions": [
+    "<all_urls>",
     "https://api.cheatsheetgen.com/*",
     "https://cheatsheetgen.com/*",
     "http://127.0.0.1:8000/*",

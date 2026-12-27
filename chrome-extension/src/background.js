@@ -122,6 +122,13 @@ chrome.cookies.onChanged.addListener(({ cookie, removed, cause }) => {
   }, 300)
 })
 
+// webapp 删除 / 改名课程后发来的信号（manifest externally_connectable 只放行 cheatsheetgen.com 和开发用的 localhost:3000）。
+// 消息不带数据、不信任内容，只转给侧栏，侧栏自己去服务器拉最新状态；侧栏没开时 sendMessage 会 reject，忽略
+chrome.runtime.onMessageExternal.addListener((message) => {
+  if (message?.type !== 'courses:changed') return
+  chrome.runtime.sendMessage({ type: 'courses:changed' }).catch(() => {})
+})
+
 const handlers = {
   // popup 点了 Sign out：丢掉缓存的 client，下次查询必定重新读 cookie + 问 Clerk
   'auth:reset': async () => {

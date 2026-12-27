@@ -15,6 +15,7 @@ import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { UserButton, useAuth, useUser } from '@clerk/nextjs'
 import { ApiError, deleteCheatSheet, deleteCourse, getCourse, listCourses, updateCourse } from '@/lib/api'
+import { notifyExtensionCoursesChanged } from '@/lib/extension'
 import { useUsage } from '@/lib/useUsage'
 import PlanBadge from '@/components/PlanBadge'
 import { btnDanger, btnDangerQuiet, btnPrimary, btnSecondary } from '@/lib/ui'
@@ -294,6 +295,7 @@ function CourseView({ courseId }: { courseId: string }) {
     try {
       const course = await updateCourse(courseId, { name }, getToken)
       setDetail({ ...detail, course: { ...detail.course, ...course } })
+      notifyExtensionCoursesChanged()   // 插件侧栏里的课程名跟着更新
       setRenaming(false)
       setRenameError(null)
     } catch (err) {
@@ -328,6 +330,7 @@ function CourseView({ courseId }: { courseId: string }) {
     setDeleteError(null)
     try {
       await deleteCourse(courseId, getToken)
+      notifyExtensionCoursesChanged()   // 插件侧栏若选着这门课，清空并改选其他课程
       router.push('/courses')
     } catch (err) {
       setDeleteError(errorMessage(err))

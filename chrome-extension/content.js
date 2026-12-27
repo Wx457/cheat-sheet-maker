@@ -11,12 +11,18 @@
  *
  * 执行流程：
  *   1. 匹配当前 hostname → 取 scrollSelector 和 contentSelectors
+ *   1b. 反复滚到顶，直到不再加载更早的消息（loadEarlierHistory；长对话的早期消息滚到顶才加载）
  *   2. 从顶部逐步滚到底，每一步都按 contentSelectors 收集并去重累积（策略 A；
  *      虚拟列表会卸载视口外的消息，只在滚到底后收集会丢掉前面的内容）
  *   3. 若策略 A 无结果 → TreeWalker 全文提取（策略 B）
  *   4. 若 B 也无结果 → document.body.innerText 兜底
+ *
+ * 注入方式：manifest 的 content_scripts 在页面加载时注入；插件安装 / 更新前就打开的标签页没有它，
+ * 侧栏扫描时用 chrome.scripting 当场注入（popup.js scrapePageContent）。整个文件包在一个函数里，
+ * 同一页面再次注入时不会因顶层 const 重复声明而报错。
  */
 
+;(() => {
 'use strict'
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -180,8 +186,14 @@ function createCollector(selectors, wrapLabel) {
 
 const MIN_CHARS_PER_SCREEN = 300   // 长对话每屏正文远多于此；明显偏少说明没抓全
 
-function qualityWarnings({ config, strategy, chars, screens }) {
+function qualityWarnings({ config, strategy, chars, screens, historyCapped }) {
   const warnings = []
+  if (historyCapped) {
+    warnings.push(
+      'This conversation is very long and was still loading earlier messages when the scan time limit was ' +
+      'reached, so the earliest part may be missing.'
+    )
+  }
   const knownPlatform = Boolean(config.hostMatch)
   if (knownPlatform && strategy !== 'A') {
     warnings.push(
@@ -332,7 +344,11 @@ async function scrollAndCollect() {
     if (scrollEl) console.log('[content.js] Scroll container found via findLargestScrollable()')
   }
 
+  // ── 1b. 先把更早的消息加载出来（不用用户手动拖到顶） ─────────────────────────
+  const history = await loadEarlierHistory(scrollTarget(scrollEl))
+
   // ── 2. 从顶部逐步滚到底，每一步都按策略 A 收集一次（见 createCollector） ────────
+  reportProgress({ phase: 'collect' })
   const collector = createCollector(config.contentSelectors, config.wrapLabel)
   if (scrollEl) {
     await doScroll(scrollEl, collector.collectOnce)
@@ -344,13 +360,16 @@ async function scrollAndCollect() {
 
   const { text, strategy } = pickExtraction(collector)
   const screens = countScreens(scrollEl)
-  const warnings = qualityWarnings({ config, strategy, chars: text.length, screens })
+  const warnings = qualityWarnings({ config, strategy, chars: text.length, screens, historyCapped: history.capped })
   if (warnings.length) console.warn('[content.js] Capture quality warnings:', warnings)
   return {
     title: document.title || window.location.href,
     text,
     strategy,
-    stats: { blocks: collector.blockCount(), chars: text.length, screens: Math.round(screens * 10) / 10 },
+    stats: {
+      blocks: collector.blockCount(), chars: text.length, screens: Math.round(screens * 10) / 10,
+      historyRounds: history.rounds,
+    },
     warnings,
   }
 }
@@ -372,6 +391,68 @@ function pickExtraction(collector) {
   // ── 5. 终极兜底：document.body.innerText ─────────────────────────────────────
   console.warn('[content.js] Both strategies insufficient, using body.innerText')
   return { text: document.body.innerText || '', strategy: 'fallback' }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 加载更早的消息：ChatGPT / Gemini / Claude 的长对话只先渲染最近一段，滚到顶才再加载一批。
+// 反复滚到顶，每次等一会看有没有变高（或被滚动锚定推离顶部）；一段时间没变化就认为到头了。
+// 不懒加载的页面只多等 HISTORY_SETTLE_MS 一次。有轮数 / 时间上限，防止无限加载的页面卡住。
+// ─────────────────────────────────────────────────────────────────────────────
+
+const HISTORY_SETTLE_MS = 2000
+const HISTORY_MAX_ROUNDS = 100
+const HISTORY_MAX_MS = 120_000
+
+/** 统一元素滚动和整页滚动的读写 */
+function scrollTarget(el) {
+  const root = el || document.scrollingElement || document.documentElement
+  return {
+    height: () => root.scrollHeight,
+    top: () => root.scrollTop,
+    // 已经在顶部时先往下挪一点再回顶，让页面再收到一次滚动事件 / 顶部哨兵重新进入视口，触发下一批加载
+    toTop: async () => {
+      if (root.scrollTop < 5) {
+        root.scrollTo({ top: Math.min(400, root.scrollHeight), behavior: 'instant' })
+        await sleep(80)
+      }
+      root.scrollTo({ top: 0, behavior: 'instant' })
+    },
+  }
+}
+
+async function waitFor(check, timeoutMs, intervalMs = 100) {
+  const end = Date.now() + timeoutMs
+  while (Date.now() < end) {
+    await sleep(intervalMs)
+    if (check()) return true
+  }
+  return false
+}
+
+async function loadEarlierHistory(target) {
+  const start = Date.now()
+  let rounds = 0
+  reportProgress({ phase: 'history', rounds })
+  while (true) {
+    if (rounds >= HISTORY_MAX_ROUNDS || Date.now() - start >= HISTORY_MAX_MS) {
+      console.warn(`[content.js] Stopped loading earlier messages after ${rounds} rounds`)
+      return { rounds, capped: true }
+    }
+    const before = target.height()
+    await target.toTop()
+    const grew = await waitFor(() => target.height() > before + 20 || target.top() > 20, HISTORY_SETTLE_MS)
+    if (!grew) return { rounds, capped: false }
+    rounds++
+    reportProgress({ phase: 'history', rounds })
+    await sleep(200)   // 让新加载的一批渲染完再继续往上
+  }
+}
+
+/** 扫描进度发给侧栏（侧栏没开时 sendMessage 会 reject，忽略） */
+function reportProgress(progress) {
+  try {
+    chrome.runtime.sendMessage({ type: 'scan:progress', ...progress }).catch(() => {})
+  } catch { /* 插件已重载、本脚本已失效 */ }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -400,8 +481,8 @@ function findLargestScrollable() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function doScroll(el, onStep) {
-  el.scrollTo({ top: 0, behavior: 'instant' })
-  await sleep(800)
+  el.scrollTo({ top: 0, behavior: 'instant' })   // loadEarlierHistory 之后已在顶部，这里只是保险
+  await sleep(300)
 
   let lastTop = -1
   const step = 600
@@ -480,3 +561,4 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true   // 保持 sendResponse 通道异步打开
   }
 })
+})()
