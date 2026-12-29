@@ -31,7 +31,11 @@ class IngestionService:
         return cls(rag_service=get_qdrant_store(), db=get_supabase_store())
 
     async def process_text(
-        self, text: str, metadata: Optional[Dict[str, Any]], user_id: str
+        self,
+        text: str,
+        metadata: Optional[Dict[str, Any]],
+        user_id: str,
+        keep_latest: bool = False,
     ) -> IngestResult:
         """
         清洗文本并写入向量库（优化版：批量嵌入 + 上下文增强）。
@@ -40,6 +44,7 @@ class IngestionService:
             text: 原始文本
             metadata: 可选元数据（如 source/course/url 等），将用于上下文增强
             user_id: 用户隔离 ID
+            keep_latest: 超出上限时保留末尾（扫描的对话）而不是开头
         """
         source_name = (
             (metadata or {}).get("source")
@@ -50,7 +55,8 @@ class IngestionService:
         cleaned = clean_raw_text(text)
         # 传递完整元数据以支持上下文增强
         result = await self.rag_service.ingest_text(
-            raw_text=cleaned, source_name=source_name, user_id=user_id, metadata=metadata
+            raw_text=cleaned, source_name=source_name, user_id=user_id, metadata=metadata,
+            keep_latest=keep_latest,
         )
         await self._record_batch(user_id, source_name, result, (metadata or {}).get("course_id"))
         return result

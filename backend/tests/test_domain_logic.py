@@ -19,6 +19,14 @@ def test_clean_raw_text_removes_html_and_normalizes_whitespace():
     assert cleaned == "Hello\n\nWorld"
 
 
+def test_clean_raw_text_keeps_inequalities_in_latex():
+    raw = r"For \(0<x\) and \(x>1\) we get \[a < b,\ c > d\] <br/>done <b>ok</b>"
+
+    cleaned = clean_raw_text(raw)
+
+    assert cleaned == r"For \(0<x\) and \(x>1\) we get \[a < b,\ c > d\] done ok"
+
+
 def test_densify_item_content_merges_markdown_bullets():
     text = "Line one\n- item A\n- item B"
 

@@ -20,8 +20,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 const ESTIMATED_CHARS_PER_CHUNK = 450
-const MAX_CHUNKS_PER_INGEST = 200
-const MAX_CHUNKS_PER_USER = 500
+// 与后端 config.py 的默认值保持一致（只用于提前提示，真正的限制在后端）
+const MAX_CHUNKS_PER_INGEST = 1000
+const MAX_CHUNKS_PER_USER = 2000
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 运行时状态
@@ -620,7 +621,7 @@ async function ensureOk(response, fallbackMessage) {
   throw new Error(message)
 }
 
-function handleIngestResponse(data, button, idleLabel) {
+function handleIngestResponse(data, button, idleLabel, { keptLatest = false } = {}) {
   const accepted = Number(data.chunks_count || 0)
   chunkCount += accepted
   userChunkTotal += accepted
@@ -634,9 +635,12 @@ function handleIngestResponse(data, button, idleLabel) {
     const kept = data.chunks_count
     const orig = data.original_chunks_count
     showNotice(
-      `Input was too large: ${orig} chunks estimated, only ${kept} saved. ` +
-      'Consider uploading as PDF or splitting into smaller batches.',
-      'warning', 8000
+      keptLatest
+        // 扫描的页面（对话）截断时保留最新的部分（后端 keep_latest）
+        ? `This page was too large: kept the most recent ${kept} of ${orig} chunks; the earliest part was not saved.`
+        : `Input was too large: ${orig} chunks estimated, only ${kept} saved. ` +
+          'Consider uploading as PDF or splitting into smaller batches.',
+      'warning', 10000
     )
     setIngestButtonState(button, 'success', `⚠️ ${kept}/${orig} saved`)
   } else {
@@ -649,7 +653,8 @@ function handleIngestResponse(data, button, idleLabel) {
 function showScanProgress({ phase, rounds }) {
   const btn = document.getElementById('btnScanPage')
   if (!btn || !btn.disabled) return
-  if (phase === 'history') btn.textContent = rounds ? `Loading earlier messages… (${rounds})` : 'Loading earlier messages…'
+  if (phase === 'api') btn.textContent = 'Reading conversation…'
+  else if (phase === 'history') btn.textContent = rounds ? `Loading earlier messages… (${rounds})` : 'Loading earlier messages…'
   else if (phase === 'collect') btn.textContent = 'Scanning…'
 }
 
@@ -1147,7 +1152,7 @@ async function handleScanPage() {
     const estChunks = estimateChunks(text.length)
     if (estChunks > MAX_CHUNKS_PER_INGEST) {
       showNotice(
-        `Page is very large (~${estChunks} chunks). Only the first ${MAX_CHUNKS_PER_INGEST} will be saved.`,
+        `Page is very large (~${estChunks} chunks). Only the most recent ${MAX_CHUNKS_PER_INGEST} will be saved.`,
         'warning', 8000
       )
     }
@@ -1158,11 +1163,12 @@ async function handleScanPage() {
     const headers = await getHeaders()
     const res = await fetch(`${API_BASE_URL}/api/rag/ingest`, {
       method: 'POST', headers,
-      body: JSON.stringify({ text, source: title || url, course_id: selectedCourseId || undefined }),
+      // keep_latest：扫描的多是按时间顺序的对话，超出上限时保留最新的部分（粘贴 / PDF 仍保留开头）
+      body: JSON.stringify({ text, source: title || url, course_id: selectedCourseId || undefined, keep_latest: true }),
     })
     await ensureOk(res, 'Save failed')
     const data = await res.json()
-    handleIngestResponse(data, btn, 'Scan & Add to KB')
+    handleIngestResponse(data, btn, 'Scan & Add to KB', { keptLatest: true })
     // 抓取质量自检（content.js qualityWarnings）：内容已入库，提示用户核对；截断提示优先显示
     if (warnings.length && !data.truncated) {
       showNotice(`Saved, but please check: ${warnings.join(' ')}`, 'warning', 12000)

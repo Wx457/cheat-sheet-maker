@@ -46,6 +46,8 @@ class IngestRequest(BaseModel):
     text: str
     source: str
     course_id: Optional[UUID] = None
+    # 超出上限时保留最新的部分（插件扫描的对话按时间顺序）；默认保留开头（粘贴 / 旧客户端）
+    keep_latest: bool = False
 
 
 class IngestResponse(BaseModel):
@@ -139,6 +141,7 @@ async def ingest_text(
             text=payload.text,
             metadata={"source": payload.source, **_course_metadata(course)},
             user_id=user_id,
+            keep_latest=payload.keep_latest,
         )
 
         return IngestResponse(

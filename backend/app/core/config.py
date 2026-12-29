@@ -75,9 +75,10 @@ class Settings:
     EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "100"))
     EMBEDDING_BATCH_DELAY_SECONDS: float = float(os.getenv("EMBEDDING_BATCH_DELAY_SECONDS", "0.5"))
 
-    # Ingestion quota
-    MAX_CHUNKS_PER_USER: int = int(os.getenv("MAX_CHUNKS_PER_USER", "500"))
-    MAX_CHUNKS_PER_INGEST: int = int(os.getenv("MAX_CHUNKS_PER_INGEST", "200"))
+    # Ingestion quota（2026-12-27 按真实学期对话放宽：41.9 万字符 ≈ 930 chunk，见 UPGRADE_PLAN「长对话」；
+    # 插件 popup.js 里有同名常量用于提前提示，改这里时一起改）
+    MAX_CHUNKS_PER_USER: int = int(os.getenv("MAX_CHUNKS_PER_USER", "2000"))
+    MAX_CHUNKS_PER_INGEST: int = int(os.getenv("MAX_CHUNKS_PER_INGEST", "1000"))
 
     # 用量限额（上线准备 L-1；免费版占位值，0 = 不限；ADMIN_USER_IDS 不受限）
     USAGE_GENERATE_PER_MONTH: int = int(os.getenv("USAGE_GENERATE_PER_MONTH", "20"))

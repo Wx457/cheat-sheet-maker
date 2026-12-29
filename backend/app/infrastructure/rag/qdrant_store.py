@@ -144,13 +144,18 @@ class QdrantVectorStore:
         source_name: str,
         user_id: str,
         metadata: Optional[Dict[str, Any]] = None,
+        keep_latest: bool = False,
     ) -> IngestResult:
+        """keep_latest：超出上限时保留末尾（扫描的对话按时间顺序，最新的在后面）；否则保留开头（粘贴 / PDF）。"""
         chunks = self.text_splitter.split_text(raw_text)
         original_chunks_count = len(chunks)
         truncated = False
 
+        def keep(items: List[str], n: int) -> List[str]:
+            return items[-n:] if keep_latest else items[:n]
+
         if len(chunks) > settings.MAX_CHUNKS_PER_INGEST:
-            chunks = chunks[: settings.MAX_CHUNKS_PER_INGEST]
+            chunks = keep(chunks, settings.MAX_CHUNKS_PER_INGEST)
             truncated = True
 
         existing_count = await asyncio.to_thread(self.get_user_chunk_count, user_id)
@@ -161,7 +166,7 @@ class QdrantVectorStore:
                 "Clear some data before adding more."
             )
         if len(chunks) > remaining:
-            chunks = chunks[:remaining]
+            chunks = keep(chunks, remaining)
             truncated = True
 
         ingest_batch_id = uuid4().hex

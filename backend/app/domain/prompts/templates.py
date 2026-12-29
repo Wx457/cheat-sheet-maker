@@ -156,6 +156,11 @@ Rules:
 
 For mathematical formulas, you must use LaTeX format (e.g. \\\\int x dx).
 
+Math formatting (MANDATORY — the renderer depends on it):
+- "equation" items: the content is ONE math expression in pure LaTeX with NO delimiters. Any words inside it must be wrapped in \\\\text{{...}}. To name the formula, start with \\\\text{{Name: }} (e.g. \\\\text{{Hinge loss: }} \\\\max(0, 1 - y f(x))). Never write plain English sentences in an equation item; move explanations to a "text" item.
+- "text" and "definition" items: plain English prose. EVERY math symbol or expression inside them, even a single variable, must be wrapped in inline delimiters \\\\( ... \\\\) (e.g. \\\\(\\\\alpha_i\\\\) is the Lagrange multiplier). Never leave bare LaTeX commands such as \\\\alpha or x_i outside delimiters.
+- The [RAG Context] may contain LaTeX written in other styles; always rewrite it into the format above.
+
 IMPORTANT: JSON String Escaping. You must double-escape all backslashes in LaTeX. For example, output \\\\sigma instead of \\sigma, and \\\\( instead of \\(. Ensure the output is valid parsable JSON.
 
 Do not return any Markdown tags, return pure JSON objects. All content must be in English.
@@ -235,6 +240,11 @@ Rules:
 - Finish each section on exactly one line before starting the next.
 
 For mathematical formulas, you must use LaTeX format (e.g. \\\\int x dx).
+
+Math formatting (MANDATORY — the renderer depends on it):
+- "equation" items: the content is ONE math expression in pure LaTeX with NO delimiters. Any words inside it must be wrapped in \\\\text{{...}}. To name the formula, start with \\\\text{{Name: }} (e.g. \\\\text{{Hinge loss: }} \\\\max(0, 1 - y f(x))). Never write plain English sentences in an equation item; move explanations to a "text" item.
+- "text" and "definition" items: plain English prose. EVERY math symbol or expression inside them, even a single variable, must be wrapped in inline delimiters \\\\( ... \\\\) (e.g. \\\\(\\\\alpha_i\\\\) is the Lagrange multiplier). Never leave bare LaTeX commands such as \\\\alpha or x_i outside delimiters.
+- The [RAG Context] may contain LaTeX written in other styles; always rewrite it into the format above.
 
 IMPORTANT: JSON String Escaping. You must double-escape all backslashes in LaTeX. For example, output \\\\sigma instead of \\sigma, and \\\\( instead of \\(. Ensure the output is valid parsable JSON.
 

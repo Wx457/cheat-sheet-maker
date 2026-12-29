@@ -3,6 +3,15 @@ import re
 from json_repair import repair_json
 
 
+# 只去掉常见 HTML 标签。不能用 <[^>]+>：公式里的不等式（如 "\(0<x\) and \(x>1\)"）会被整段吃掉，
+# 插件经 ChatGPT 接口拿到的是原始 LaTeX，不等式很常见（2026-12-27）
+_HTML_TAG_RE = re.compile(
+    r"</?(?:a|b|i|u|p|br|hr|em|strong|span|div|code|pre|sub|sup|small|mark|img|"
+    r"ul|ol|li|table|thead|tbody|tr|td|th|blockquote|h[1-6])\b[^<>\n]*/?>",
+    re.IGNORECASE,
+)
+
+
 def clean_raw_text(text: str) -> str:
     """清洗用户/插件输入的原始文本。"""
     if not text:
@@ -13,7 +22,7 @@ def clean_raw_text(text: str) -> str:
     text = re.sub(r"\n{3,}", "\n\n", text)
     text = re.sub(r"[ \t]+(\n)", r"\1", text)
     text = re.sub(r"(\n)[ \t]+", r"\1", text)
-    text = re.sub(r"<[^>]+>", "", text)
+    text = _HTML_TAG_RE.sub("", text)
     return text.strip()
 
 

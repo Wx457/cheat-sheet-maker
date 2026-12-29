@@ -8,7 +8,7 @@ import React from 'react'
 const PRODUCT = 'Cheat Sheet Maker'
 const EXTENSION = 'AI Cheat Sheet Generator'
 const CONTACT = 'support@cheatsheetgen.com'
-const EFFECTIVE = 'December 12, 2026'
+const EFFECTIVE = 'December 27, 2026'
 
 export const metadata: Metadata = {
   title: `Privacy Policy · ${PRODUCT}`,
@@ -65,6 +65,11 @@ export default function PrivacyPage() {
             open in your current tab (for example a ChatGPT conversation or lecture notes) and sends it to our servers,
             together with the page&rsquo;s address or the name of a file you upload. The extension does not read pages
             in the background, track your browsing, or read pages you do not scan.
+          </p>
+          <p>
+            On ChatGPT, Scan reads the open conversation the same way the ChatGPT page itself loads it, using your
+            existing ChatGPT session inside that tab. We receive only the conversation&rsquo;s text (your messages and
+            ChatGPT&rsquo;s replies); your ChatGPT login and session token never leave the tab and are never sent to us.
           </p>
           <p>
             <strong>What you create.</strong> Courses, outlines, generation settings (such as topics, academic level and

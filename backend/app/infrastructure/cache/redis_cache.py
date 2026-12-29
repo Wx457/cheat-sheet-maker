@@ -29,7 +29,7 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 # 生成逻辑（prompt 模板、解析器、模型）变化时 +1，让旧结果全部失效
-CACHE_VERSION = 1
+CACHE_VERSION = 2   # 2026-12-27：prompt 加 Math formatting 规则
 _PREFIX = f"cheatsheet:v{CACHE_VERSION}"
 
 

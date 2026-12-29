@@ -10,6 +10,7 @@
  *   - 任何网页都能工作，零维护成本
  *
  * 执行流程：
+ *   0. 平台有对话接口（目前只有 ChatGPT，fetchConversation）时先用接口一次读完整段，失败再往下走
  *   1. 匹配当前 hostname → 取 scrollSelector 和 contentSelectors
  *   1b. 反复滚到顶，直到不再加载更早的消息（loadEarlierHistory；长对话的早期消息滚到顶才加载）
  *   2. 从顶部逐步滚到底，每一步都按 contentSelectors 收集并去重累积（策略 A；
@@ -38,6 +39,8 @@ const PLATFORM_CONFIGS = [
     // scrollSelectors: 有序数组，逐一尝试直到找到可滚动元素
     // 新 UI(2025): data-app-shell-* 属性替代了旧的 [data-scroll-root]
     hostMatch: ['chatgpt.com', 'chat.openai.com'],
+    // 先用网页自己的对话接口一次读完整段（fetchChatGPTConversation，REPO.md §21）；失败才滚动扫描
+    fetchConversation: () => fetchChatGPTConversation(),
     scrollSelectors: [
       '[data-app-shell-focus-area="main"]',          // 新 UI 焦点区（最内、最可能滚动）
       '[data-app-shell-main-content-layout]',        // 新 UI 内容视口
@@ -311,12 +314,85 @@ function extractWithTreeWalker() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// 核心入口：滚动 + 策略 A + 策略 B fallback
+// ChatGPT 对话接口（非公开，REPO.md §21）：在用户已登录的页面里同源调用网页自己用的接口，
+// 一次拿到整段对话的原始 Markdown + LaTeX，不用滚动。token 只在页面内使用，不发给我们的后端。
+// 只取当前分支里 user / assistant 的正文：跳过推理过程、代码解释器、联网搜索、工具消息和隐藏消息。
+// ─────────────────────────────────────────────────────────────────────────────
+
+// 联网回答里的引用标记（私用区字符包裹，如 \uE200cite\uE202turn0search1\uE201）
+const CHATGPT_CITATION_RE = /\uE200[^\uE201]*\uE201/g
+
+async function fetchChatGPTConversation() {
+  const id = window.location.pathname.match(/\/c\/([0-9a-zA-Z-]{8,})/)?.[1]
+  if (!id) return null   // 不在某个对话页（首页 / 设置等）→ 走滚动扫描
+  reportProgress({ phase: 'api' })
+
+  const session = await fetch('/api/auth/session', { credentials: 'include' })
+    .then((r) => (r.ok ? r.json() : null))
+  const token = session?.accessToken
+  if (!token) throw new Error('no ChatGPT session token')
+
+  const res = await fetch(`/backend-api/conversation/${id}`, {
+    credentials: 'include',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  if (!res.ok) throw new Error(`conversation API HTTP ${res.status}`)
+  const data = await res.json()
+
+  // 当前分支：从 current_node 沿 parent 往回走再反转（编辑过的提问会留下分支外节点）
+  const map = data.mapping || {}
+  const branch = []
+  for (let n = data.current_node; n && map[n]; n = map[n].parent) branch.push(map[n].message)
+  branch.reverse()
+
+  const blocks = []
+  let users = 0
+  let answers = 0
+  for (const m of branch) {
+    const role = m?.author?.role
+    if (role !== 'user' && role !== 'assistant') continue
+    if (m.metadata?.is_visually_hidden_from_conversation) continue
+    const type = m.content?.content_type
+    if (type !== 'text' && type !== 'multimodal_text') continue   // 图片只有指针，没有文字
+    const text = (m.content.parts || [])
+      .filter((p) => typeof p === 'string')
+      .join('\n')
+      .replace(CHATGPT_CITATION_RE, '')
+      .trim()
+    if (!text) continue
+    const label = role === 'user' ? `User ${++users}` : `ChatGPT ${++answers}`
+    blocks.push(`=== ${label} ===\n\n${text}`)
+  }
+  if (!blocks.length) throw new Error('conversation API returned no messages')
+
+  const text = blocks.join('\n\n')
+  console.log(`[content.js] Conversation API: ${blocks.length} messages, ${text.length} chars`)
+  return {
+    title: data.title || document.title || window.location.href,
+    text,
+    strategy: 'api',
+    stats: { blocks: blocks.length, chars: text.length },
+    warnings: [],
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// 核心入口：对话接口（有的平台）→ 滚动 + 策略 A + 策略 B fallback
 // ─────────────────────────────────────────────────────────────────────────────
 
 async function scrollAndCollect() {
   const config = getPlatformConfig()
   console.log(`[content.js] Platform config:`, config.hostMatch || 'generic fallback')
+
+  // ── 0. 平台有对话接口时先试接口，失败（未登录、接口改版等）再滚动扫描 ─────────────
+  if (config.fetchConversation) {
+    try {
+      const viaApi = await config.fetchConversation()
+      if (viaApi) return viaApi
+    } catch (err) {
+      console.warn('[content.js] Conversation API failed, falling back to scrolling:', err?.message || err)
+    }
+  }
 
   // ── 1. 定位滚动容器 ────────────────────────────────────────────────────────
   // 兼容旧的 scrollSelector（string）和新的 scrollSelectors（array）

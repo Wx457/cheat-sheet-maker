@@ -41,11 +41,15 @@ def _make_fake_store(existing_chunk_count: int, chunks: list[str]) -> QdrantVect
     return vs
 
 
-def _ingest(vs: QdrantVectorStore, max_per_ingest: int = 200, max_per_user: int = 500):
+def _ingest(vs: QdrantVectorStore, max_per_ingest: int = 200, max_per_user: int = 500, keep_latest: bool = False):
     with patch("app.infrastructure.rag.qdrant_store.settings") as mock_settings:
         mock_settings.MAX_CHUNKS_PER_INGEST = max_per_ingest
         mock_settings.MAX_CHUNKS_PER_USER = max_per_user
-        return asyncio.run(vs.ingest_text("text", "src", "user-1"))
+        return asyncio.run(vs.ingest_text("text", "src", "user-1", keep_latest=keep_latest))
+
+
+def _saved_texts(vs: QdrantVectorStore) -> list:
+    return [p.payload["page_content"] for p in vs.client.upsert.call_args.kwargs["points"]]
 
 
 # ---------------------------------------------------------------------------
@@ -72,6 +76,33 @@ def test_per_user_limit_truncates():
     assert result["truncated"] is True
     assert result["original_chunks_count"] == 50
     assert result["chunks_count"] == 20
+
+
+def test_truncation_keeps_head_by_default():
+    vs = _make_fake_store(0, [f"chunk-{i}" for i in range(250)])
+
+    _ingest(vs)
+
+    texts = _saved_texts(vs)
+    assert texts[0] == "chunk-0" and texts[-1] == "chunk-199"
+
+
+def test_keep_latest_truncation_keeps_tail():
+    vs = _make_fake_store(0, [f"chunk-{i}" for i in range(250)])
+
+    result = _ingest(vs, keep_latest=True)
+
+    assert result["chunks_count"] == 200
+    texts = _saved_texts(vs)
+    assert texts[0] == "chunk-50" and texts[-1] == "chunk-249"
+
+
+def test_keep_latest_applies_to_user_quota_too():
+    vs = _make_fake_store(480, [f"chunk-{i}" for i in range(50)])
+
+    _ingest(vs, keep_latest=True)
+
+    assert _saved_texts(vs) == [f"chunk-{i}" for i in range(30, 50)]
 
 
 def test_quota_exceeded_raises_without_writing():
@@ -125,6 +156,25 @@ def test_ingest_text_returns_truncated_status():
     assert data["truncated"] is True
     assert data["original_chunks_count"] == 350
     assert data["chunks_count"] == 200
+
+
+def test_ingest_text_passes_keep_latest():
+    seen = {}
+
+    async def _fake_process_text(**kwargs):
+        seen.update(kwargs)
+        return {
+            "chunks_count": 1, "ingest_batch_id": "b", "ingest_at": datetime(2026, 1, 1),
+            "truncated": False, "original_chunks_count": 1,
+        }
+
+    with patch.object(IngestionService, "default") as mock_default:
+        mock_default.return_value = MagicMock(process_text=_fake_process_text)
+        client = create_client()
+        client.post("/api/rag/ingest", json={"text": "hello", "source": "t", "keep_latest": True}, headers=bearer("user-1"))
+        assert seen["keep_latest"] is True
+        client.post("/api/rag/ingest", json={"text": "hello", "source": "t"}, headers=bearer("user-1"))
+        assert seen["keep_latest"] is False
 
 
 def test_ingest_text_returns_429_on_quota_exceeded():

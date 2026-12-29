@@ -45,6 +45,65 @@ function hasMathDelimiters(text: string): boolean {
   return /\\\[|\$\$|\\\(|\$/.test(text)
 }
 
+// ── 兜底：模型偶尔不按约定包公式（prompt 已要求，见 templates.py「Math formatting」）──────────
+// 1) 文字条目里的裸 LaTeX（如 "\alpha_i represents ..."）→ 自动补 \(...\)
+// 2) 公式条目里混了说明文字（如 "Primal Soft-Margin Formulation: \min ..."）→ 标签按文字显示，
+//    或整条按「文字 + 行内公式」显示，避免单词被当成变量挤成斜体、丢掉空格
+
+/** 0 = 普通单词；1 = 可以夹在公式里的短 token（运算符、数字、单个字母、括号）；2 = 明显是 LaTeX */
+function tokenKind(word: string): 0 | 1 | 2 {
+  if (/[\\^_{}]/.test(word)) return 2
+  if (/^(?:[=<>+\-−*/|≤≥≠≈→←↔·]+|[([]*(?:[A-Za-z]|\d+(?:\.\d+)?)?[)\],.;:]*)$/.test(word)) return 1
+  if (/^[A-Za-z]\([^()\s]*\)[,.;:]?$/.test(word)) return 1   // f(x)、K(z) 这类函数记号
+  return 0
+}
+
+/** 普通英文单词数（\text{...} 等命令里的字不算：那是公式里合法的文字） */
+function countPlainWords(text: string): number {
+  return text
+    .replace(/\\(?:text|textbf|textit|mathrm|mathbf|operatorname)\{[^{}]*\}/g, ' ')
+    .split(/\s+/)
+    .filter((w) => tokenKind(w) === 0 && /^[A-Za-z][A-Za-z'’-]+[.,;:]?$/.test(w)).length
+}
+
+/** 花括号 / \left…\right 的未闭合层数（不计转义的 \{ \}） */
+function openDepth(s: string): number {
+  const braces = (s.match(/(?<!\\)\{/g) || []).length - (s.match(/(?<!\\)\}/g) || []).length
+  const lr = (s.match(/\\left\b/g) || []).length - (s.match(/\\right\b/g) || []).length
+  return braces + lr
+}
+
+/** 把连续的「LaTeX / 短 token」包成 \(...\)；至少含一个明显的 LaTeX token 才算公式 */
+function autoDelimitBareLatex(text: string): string {
+  const parts = text.split(/(\s+)/)   // 偶数下标是单词，奇数下标是空白
+  let out = ''
+  let i = 0
+  while (i < parts.length) {
+    if (i % 2 === 1 || tokenKind(parts[i]) === 0) { out += parts[i]; i++; continue }
+    let j = i
+    let strong = false
+    let depth = 0
+    // 花括号 / \left 未闭合时，中间的普通单词（如 \text{ where }）也算公式的一部分，不能切断
+    while (j < parts.length && (tokenKind(parts[j]) > 0 || depth > 0)) {
+      if (tokenKind(parts[j]) === 2) strong = true
+      depth += openDepth(parts[j])
+      j += 2
+    }
+    let span = parts.slice(i, j - 1).join('')   // 不含末尾空白
+    if (!strong) { out += span; i = j - 1; continue }
+    // 末尾的标点、多出来的右括号留在公式外面
+    let tail = ''
+    const m = span.match(/[.,;:]+$/)
+    if (m) { tail = m[0]; span = span.slice(0, -tail.length) }
+    while (span.endsWith(')') && (span.match(/\)/g) || []).length > (span.match(/\(/g) || []).length) {
+      span = span.slice(0, -1); tail = ')' + tail
+    }
+    out += `\\(${span}\\)${tail}`
+    i = j - 1
+  }
+  return out
+}
+
 function renderKatex(formula: string, displayMode: boolean): string {
   try {
     return katex.renderToString(formula.trim(), {
@@ -63,12 +122,31 @@ interface MathContentProps {
 }
 
 // memo：测量层和纸页各渲染一份，避免每次 store 变化都重跑 KaTeX
-const MathContent = memo(function MathContent({ content, isEquation }: MathContentProps) {
-  // equation items with no delimiters → whole string is display math
-  if (isEquation && !hasMathDelimiters(content)) {
-    return (
-      <span dangerouslySetInnerHTML={{ __html: renderKatex(content, true) }} />
-    )
+const MathContent = memo(function MathContent({ content: rawContent, isEquation }: MathContentProps) {
+  let content = rawContent
+  if (!hasMathDelimiters(content)) {
+    if (isEquation) {
+      // 「标签: 公式」或 prompt 约定的「\text{标签: } 公式」→ 标签按文字，公式按块级
+      const label =
+        content.match(/^\\text\{\s*([^{}]{2,80}?):\s*\}\s*(\S[\s\S]*)$/) ??
+        content.match(/^([A-Za-z][^\\$^_{}=:\n]{2,80}):\s+(\S[\s\S]*)$/)
+      if (label && countPlainWords(label[2]) < 3) {
+        return (
+          <span>
+            <span>{label[1]}: </span>
+            <span className="block" dangerouslySetInnerHTML={{ __html: renderKatex(label[2], true) }} />
+          </span>
+        )
+      }
+      // 纯公式 → 整条块级公式（原行为）
+      if (countPlainWords(content) < 3) {
+        return <span dangerouslySetInnerHTML={{ __html: renderKatex(content, true) }} />
+      }
+      // 公式里混了好几句话 → 按「文字 + 行内公式」显示
+      content = autoDelimitBareLatex(content)
+    } else if (/\\[A-Za-z]/.test(content)) {
+      content = autoDelimitBareLatex(content)
+    }
   }
 
   // Parse content into plain-text and math segments

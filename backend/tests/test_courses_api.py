@@ -36,7 +36,7 @@ class FakeIngestion:
         self.rag_service = vectors
         self.ingested = []
 
-    async def process_text(self, text, metadata, user_id):
+    async def process_text(self, text, metadata, user_id, keep_latest=False):
         self.ingested.append(metadata)
         return {
             "truncated": False,

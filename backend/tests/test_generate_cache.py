@@ -152,7 +152,7 @@ def test_result_without_sections_is_not_cached(monkeypatch):
 
 
 class FakeIngestion:
-    async def process_text(self, text, metadata, user_id):
+    async def process_text(self, text, metadata, user_id, keep_latest=False):
         return {
             "truncated": False,
             "chunks_count": 1,
