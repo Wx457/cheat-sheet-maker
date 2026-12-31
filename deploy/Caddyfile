@@ -2,6 +2,9 @@
 {$API_DOMAIN} {
 	encode zstd gzip
 
+	# API is not a website: tell search engines never to index it (Search Console reported api.../* as 404)
+	header X-Robots-Tag "noindex, nofollow"
+
 	reverse_proxy backend:8000 {
 		# SSE (/api/generate/stream, /api/generate/regenerate): push each event immediately
 		flush_interval -1
