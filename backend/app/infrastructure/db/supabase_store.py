@@ -14,10 +14,13 @@ via asyncio.to_thread.
 
 from __future__ import annotations
 
+import functools
 import logging
+import time
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+import httpx
 from postgrest.exceptions import APIError
 from supabase import Client, create_client
 
@@ -48,6 +51,26 @@ def _is_unique_violation(exc: Exception) -> bool:
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+# 连接层断开：空闲一段时间后 Supabase 关掉了复用的 HTTP/2 连接，下一个请求报
+# RemoteProtocolError("Server disconnected")（REPO.md §22）。请求通常还没被处理，重试即可。
+_TRANSIENT_ERRORS = (httpx.RemoteProtocolError, httpx.ConnectError, httpx.ReadError, httpx.WriteError)
+_RETRY_DELAYS = (0.2, 0.8)
+
+
+def _retry_transient(func):
+    @functools.wraps(func)
+    def wrapper(*args, **kwargs):
+        for attempt, delay in enumerate((*_RETRY_DELAYS, None)):
+            try:
+                return func(*args, **kwargs)
+            except _TRANSIENT_ERRORS as exc:
+                if delay is None:
+                    raise
+                logger.warning("Supabase %s: %r, retry %d", func.__name__, exc, attempt + 1)
+                time.sleep(delay)
+    return wrapper
 
 
 class SupabaseStore:
@@ -488,6 +511,11 @@ class SupabaseStore:
                 return rows
             start += page
 
+
+# 所有公开方法都套上断连重试（方法都在 asyncio.to_thread 里跑，time.sleep 不阻塞事件循环）
+for _name, _fn in list(vars(SupabaseStore).items()):
+    if callable(_fn) and not _name.startswith("_"):
+        setattr(SupabaseStore, _name, _retry_transient(_fn))
 
 _store: Optional[SupabaseStore] = None
 
